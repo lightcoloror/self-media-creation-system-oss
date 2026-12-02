@@ -39,6 +39,63 @@ class CoverWorkbenchTests(unittest.TestCase):
         self.brief['assets'].pop();Path(a['artifact']['path']).write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'changed'):w.plan(self.brief)
 
+    def test_reference_bytes_cannot_be_registered_as_evidence_or_photo(self):
+        from PIL import Image
+
+        image = self.root / 'reference.png'
+        Image.new('RGB', (8, 8), 'blue').save(image)
+        reference = dict(id='reference', kind='generation_reference', reference_role='style',
+                         local_use_approved=True, privacy_reviewed=True, artifact=w.reference(image))
+        self.brief['assets'] = [reference]
+        self.assertIn('evidence', next(row for row in w.plan(self.brief)['routes']
+                                      if row['id'] == 'evidence-ui')['missing'])
+
+        copied = self.file('another-name.png', image.read_bytes())
+        self.assertEqual(copied['sha256'], reference['artifact']['sha256'])
+        for kind in ('evidence', 'photo'):
+            with self.subTest(kind=kind):
+                self.brief['assets'] = [reference, dict(reference, id='same-image', kind=kind, artifact=copied)]
+                with self.assertRaisesRegex(ValueError, '^reference_asset_cannot_be_reclassified$'):
+                    w.plan(self.brief)
+
+        evidence = self.root / 'evidence.png'
+        Image.new('RGB', (8, 8), 'green').save(evidence)
+        self.brief['assets'] = [reference, dict(id='distinct-image', kind='evidence',
+                                               local_use_approved=True, privacy_reviewed=True,
+                                               artifact=w.reference(evidence))]
+        self.assertFalse(next(row for row in w.plan(self.brief)['routes']
+                              if row['id'] == 'evidence-ui')['missing'])
+
+    def test_remotion_media_layer_cannot_use_reference_bytes(self):
+        from PIL import Image
+
+        self.brief['routes'] = ['type-led']
+        for identifier, kind, color in (('reference', 'generation_reference', 'blue'), ('photo', 'photo', 'green')):
+            file = self.root / f'{identifier}.png'
+            Image.new('RGB', (8, 8), color).save(file)
+            self.brief['assets'].append(dict(id=identifier, kind=kind, reference_role='style',
+                                              local_use_approved=True, privacy_reviewed=True,
+                                              artifact=w.reference(file)))
+        path = self.root / 'routes.json'
+        w.write(path, w.plan(self.brief))
+        spec = dict(schema='self-media.cover-build.v1', project_id=self.brief['project_id'],
+                    route_plan_ref=w.reference(path), candidates=[dict(id='cover', route='type-led',
+                        name='Fixture', hypothesis='Fixture', composition='Fixture', strength='Fixture', risk='Fixture')])
+        card = spec['candidates'][0]
+        valid = self.root / 'visual-photo.json'
+        w.write(valid, dict(candidate={'candidate_id': card['id']}, assets=[dict(availability='available',
+                             source_kind='local_image', artifact=self.brief['assets'][1]['artifact'])]))
+        card['visual_plan_ref'] = w.reference(valid)
+        w.validate_spec(spec)
+
+        copied = self.file('layer-alias.png', (self.root / 'reference.png').read_bytes())
+        invalid = self.root / 'visual-reference.json'
+        w.write(invalid, dict(candidate={'candidate_id': card['id']}, assets=[dict(availability='available',
+                             source_kind='local_image', artifact=copied)]))
+        card['visual_plan_ref'] = w.reference(invalid)
+        with self.assertRaisesRegex(ValueError, '^generation_reference_is_not_final_media$'):
+            w.validate_spec(spec)
+
     def ai_spec(self):
         self.brief['ai_authorization']=dict(allowed=True,user_quote='测试夹具明确允许 AI 生图')
         rp=self.root/'routes.json';w.write(rp,w.plan(self.brief))

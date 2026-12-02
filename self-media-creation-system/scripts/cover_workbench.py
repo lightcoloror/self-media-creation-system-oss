@@ -104,6 +104,7 @@ def plan(brief, context_ref=None):
             cover_policy.resolve_choice(brief['style_choice'], brief['project_id'])
     assets = brief.get('assets', [])
     ids = set()
+    kinds_by_hash = {}
     for a in assets:
         if safe_id(a['id']) in ids:
             raise ValueError('duplicate_asset')
@@ -113,6 +114,10 @@ def plan(brief, context_ref=None):
             raise ValueError('unreviewed_asset')
         if a['kind'] == 'generation_reference':
             validate_generation_reference(a, path)
+        kinds_by_hash.setdefault(a['artifact']['sha256'], set()).add(a['kind'])
+    if any('generation_reference' in asset_kinds and len(asset_kinds) > 1
+           for asset_kinds in kinds_by_hash.values()):
+        raise ValueError('reference_asset_cannot_be_reclassified')
     kinds = {a['kind'] for a in assets}
     available = set(kinds)
     if len([a for a in assets if a['kind']=='photo']) >= 2:
@@ -240,8 +245,11 @@ def validate_spec(spec):
             declared = {a['artifact']['sha256']:a['kind'] for a in current['brief']['assets']}
             for a in vp['assets']:
                 if a.get('availability')=='available' and a.get('source_kind')!='typography_only':
-                    if a['artifact']['sha256'] not in declared:
+                    asset_hash = a['artifact']['sha256']
+                    if asset_hash not in declared:
                         raise ValueError('visual_asset_not_in_brief')
+                    if declared[asset_hash] == 'generation_reference':
+                        raise ValueError('generation_reference_is_not_final_media')
             used = [declared.get(a.get('artifact',{}).get('sha256')) for a in vp['assets']]
             if c['route']=='photo-collage' and used.count('photo')<2:
                 raise ValueError('collage_requires_two_real_photos')
