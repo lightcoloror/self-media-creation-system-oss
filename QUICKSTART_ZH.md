@@ -89,8 +89,8 @@ cd self-media-creation-system
 ../.venv/Scripts/python scripts/self_media_agent.py resolve --request fixtures/agent-entry/moments-short-post.request.json
 ../.venv/Scripts/python scripts/self_media_agent.py operations
 
-# B. 全套契约与运营模型校验
-../.venv/Scripts/python scripts/check_self_media_contracts.py --no-tests
+# B. 公开合成契约与运营模型校验
+../.venv/Scripts/python scripts/check_self_media_contracts.py --public-smoke
 cd ..
 .venv/Scripts/python scripts/validate-content-operations.py
 
@@ -105,6 +105,8 @@ cd ..
 # D. 运行测试集
 .venv/Scripts/python -m pytest -p no:cacheprovider -q self-media-creation-system/tests tests tools/test_public_toolchain.py
 ```
+
+`--public-smoke` 使用仓库自带的未启用频道组合样例检查契约兼容性。部署后检查运营者配置时，使用原有 `--no-tests` 入口，并准备自己的频道组合文件。真实授权由现有运营流程处理。
 
 ### 冷启动实测基线与验证边界（2026-11-23）
 

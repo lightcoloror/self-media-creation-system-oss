@@ -666,8 +666,13 @@ def validate_canonical_routing() -> list[str]:
     return []
 
 
-def validate_channel_portfolio() -> list[str]:
-    return [f"channel_portfolio: {error}" for error in CHANNEL_PORTFOLIO.validate()]
+def validate_channel_portfolio(*, public_smoke: bool = False) -> list[str]:
+    portfolio = None
+    if public_smoke:
+        portfolio = CHANNEL_PORTFOLIO.load_json(ROOT / "fixtures" / "channel-portfolio.v1.synthetic.json")
+        if portfolio.get("status") != "superseded" or portfolio.get("publication_boundary") != "manual-only":
+            return ["channel_portfolio: public smoke requires the inactive, manual-only fixture"]
+    return [f"channel_portfolio: {error}" for error in CHANNEL_PORTFOLIO.validate(portfolio)]
 
 
 def validate_agent_entry() -> list[str]:
@@ -870,6 +875,8 @@ def visual_hard_gate_contract_errors(
 def contract_errors(
     bundle: dict[str, Any] | None = None,
     legacy: dict[str, Any] | None = None,
+    *,
+    public_smoke: bool = False,
 ) -> list[str]:
     bundle = load_json(OPERATIONS_FIXTURE) if bundle is None else bundle
     legacy = load_json(LEGACY_FIXTURE) if legacy is None else legacy
@@ -906,7 +913,7 @@ def contract_errors(
         + validate_owner_353dc9_candidate()
         + validate_owner_202b82_candidate()
         + validate_canonical_routing()
-        + validate_channel_portfolio()
+        + validate_channel_portfolio(public_smoke=public_smoke)
         + validate_agent_entry()
         + ([] if SMALL_MODEL_LOOP.doctor().get("status") == "pass" else ["small_model_content_loop: doctor blocked"])
         + validate_case_governance_contracts()
@@ -918,17 +925,22 @@ def contract_errors(
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-tests", action="store_true", help="Only validate schemas, fixtures, and migration; skip unittest discovery.")
+    parser.add_argument("--public-smoke", action="store_true",
+                        help="Run the contract checks with the bundled inactive channel portfolio fixture, without running unit tests.")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    errors = contract_errors()
+    errors = contract_errors(public_smoke=args.public_smoke)
     if errors:
         print("Self-media contract check failed:", file=sys.stderr)
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
+    if args.public_smoke:
+        print("PASS: public synthetic contract smoke. The channel portfolio fixture verifies compatibility only. Operator approval was not checked.")
+        return 0
     print(
         "PASS: schemas, three synthetic operating journeys, lifecycle checks, "
         "legacy migration, high-frequency draft-only loop, manual publication feedback, "
