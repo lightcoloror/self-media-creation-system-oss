@@ -62,7 +62,8 @@ git clone https://github.com/lightcoloror/question-research-poc-oss.git question
 git -C question-research-poc checkout 0e0f8e4c819c59ec43ffb88e9db61c36245f87a8
 
 git clone https://github.com/lightcoloror/content-visual-studio-oss.git content-studio-poc
-git -C content-studio-poc checkout dec8e0572f39a688a3cff28cd3aaf017ec51635c
+git -C content-studio-poc fetch origin codex/demand-proof-fact-card-20261202
+git -C content-studio-poc checkout 84608ae9b8fb54aac5ca68586b95ccc150c3ad85
 
 git clone https://github.com/lightcoloror/artifact-lifecycle-core-oss.git artifact-lifecycle-core
 git -C artifact-lifecycle-core checkout fab239085724458c2a6b9452d0a1ba4f4012593e
@@ -120,7 +121,7 @@ cd ..
 | 角色 | 公开仓库 | 发行标签 | 锁定提交（`main`） | 说明 |
 | --- | --- | --- | --- | --- |
 | 总控与自媒体规则引擎 | [`self-media-creation-system-oss`](https://github.com/lightcoloror/self-media-creation-system-oss) | `v0.1.8` | `main`（本指南所属发布） | 入口调度、选题/口吻/合规/交付门禁与工作区粘合 |
-| 图文排版与视觉规范 | [`content-visual-studio-oss`](https://github.com/lightcoloror/content-visual-studio-oss) | `v0.1.11` | `dec8e0572f39a688a3cff28cd3aaf017ec51635c` | 图文/长文章卡片、视觉检查与候选交付适配 |
+| 图文排版与视觉规范 | [`content-visual-studio-oss`](https://github.com/lightcoloror/content-visual-studio-oss) | `codex/demand-proof-fact-card-20261202` | `84608ae9b8fb54aac5ca68586b95ccc150c3ad85` | 图文/长文章卡片、视觉检查与候选交付适配 |
 | 视频知识抽提与切分 | [`video-knowledge-pipeline-oss`](https://github.com/lightcoloror/video-knowledge-pipeline-oss) | `v0.1.5` | `219f1e7d9edbf520c8200a7c56a5051765dd4ff6` | 视频转录、知识点拆解与审计；前端需另行 `npm install && node build.mjs` |
 | 粗剪与渲染执行出口 | [`mvp-video-pipeline-oss`](https://github.com/lightcoloror/mvp-video-pipeline-oss) | `v0.8.2` | `214c049d15f0f3a41949d9bb23a0ec84a818fc67` | 唯一受控 FFmpeg 执行出口与成片清单核验 |
 | 问题研究编排入口 | [`question-research-poc-oss`](https://github.com/lightcoloror/question-research-poc-oss) | `v0.1.3` | `0e0f8e4c819c59ec43ffb88e9db61c36245f87a8` | 研究问题规划、证据缺口与结构化结论桥接 |

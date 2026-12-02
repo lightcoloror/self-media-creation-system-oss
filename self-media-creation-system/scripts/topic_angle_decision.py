@@ -19,6 +19,10 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from demand_proof_gate import DemandProofError, validate_declared_demand
+
 SCHEMA = ROOT / "schemas" / "topic-angle-decision.v1.schema.json"
 SCHEMA_V2 = ROOT / "schemas" / "topic-angle-decision.v2.schema.json"
 OBSERVATION_SCHEMA = ROOT / "schemas" / "topic-observation.v1.schema.json"
@@ -248,6 +252,16 @@ def validate_framework(value: dict[str, Any], registry: dict[str, Any]) -> None:
         raise TopicAngleError("missing_material_unspecified", "specify what evidence/research/recording is needed")
     if decision["outcome"] == "reframe" and decision["rewrite_scope"] == "none":
         raise TopicAngleError("rewrite_scope_missing", "state whether reframing changes part or all of the draft")
+    proceeding = decision["outcome"] in {"continue", "supplement"}
+    search_required = value["material"]["source_type"] in {"search-query", "existing-draft"}
+    if "demand_proof" not in decision:
+        if search_required and proceeding:
+            raise TopicAngleError("demand_proof_missing", "Verify demand before continuing a search topic or an existing draft.")
+        return
+    try:
+        validate_declared_demand(decision["demand_proof"], proceeding=proceeding, search_evidence_required=search_required)
+    except DemandProofError as exc:
+        raise TopicAngleError(exc.code, str(exc)) from exc
 
 
 def continuation(value: dict[str, Any], *, stage: str = "draft") -> dict[str, Any]:
@@ -258,9 +272,12 @@ def continuation(value: dict[str, Any], *, stage: str = "draft") -> dict[str, An
     decision = value["framework_decision"]
     outcome = decision["outcome"]
     allowed = (outcome == "continue" or (outcome == "supplement" and stage == "research")) and value["human_review"]["status"] == "confirmed"
-    return {"status": "ready-for-existing-gates" if allowed else "return-required", "outcome": outcome,
-            "may_continue": allowed, "next_action": decision["next_action"], "resume_condition": decision["resume_condition"],
-            "human_review": value["human_review"]["status"], "authority": copy.deepcopy(AUTHORITY)}
+    result = {"status": "ready-for-existing-gates" if allowed else "return-required", "outcome": outcome,
+              "may_continue": allowed, "next_action": decision["next_action"], "resume_condition": decision["resume_condition"],
+              "human_review": value["human_review"]["status"], "authority": copy.deepcopy(AUTHORITY)}
+    if "demand_proof" in decision:
+        result["demand_proof"] = copy.deepcopy(decision["demand_proof"])
+    return result
 
 
 def create_receipt_from_value(raw_value: dict[str, Any]) -> dict[str, Any]:

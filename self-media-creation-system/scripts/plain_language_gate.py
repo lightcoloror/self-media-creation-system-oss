@@ -26,6 +26,7 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 import runtime_paths
+from demand_proof_gate import DemandProofError, validate_declared_demand
 
 PLAN_SCHEMA = ROOT / "schemas" / "plain-language-plan.v1.schema.json"
 REVIEW_SCHEMA = ROOT / "schemas" / "plain-language-review.v1.schema.json"
@@ -240,6 +241,11 @@ def validate_fact_card_lock(
         raise PlainLanguageError("fact_card_revision_missing", "locked_for_draft fact card requires revision_id")
     if card.get("gates", {}).get("fact") != "pass":
         raise PlainLanguageError("fact_gate_not_passed", "fact card gates.fact must equal pass")
+    if "demand_proof" in card:
+        try:
+            validate_declared_demand(card["demand_proof"], proceeding=True)
+        except DemandProofError as exc:
+            raise PlainLanguageError(exc.code, str(exc)) from exc
     facts = card.get("facts") or []
     confirmed = {f["fact_id"]: f for f in facts if f.get("status") in (None, "confirmed")}
     unconfirmed = [f["fact_id"] for f in facts if f.get("status") not in (None, "confirmed", "excluded", "superseded")]
@@ -257,6 +263,8 @@ def validate_fact_card_lock(
         "unknowns_count": len(card.get("unknowns") or []),
         "forbidden_claims": list(card.get("forbidden_claims") or []),
     }
+    if "demand_proof" in card:
+        meta["demand_proof"] = copy.deepcopy(card["demand_proof"])
     return card, meta
 
 

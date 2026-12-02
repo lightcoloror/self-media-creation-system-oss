@@ -278,6 +278,7 @@
           "minLength": 3,
           "maxLength": 1200
         },
+        "demand_proof": { "$ref": "#/$defs/demand_proof" },
         "facet_elements": {
           "type": "array",
           "minItems": 1,
@@ -372,6 +373,72 @@
     }
   },
   "$defs": {
+    "demand_proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topic_kind",
+        "evidence_mode",
+        "dropdown_matched",
+        "organic_post_count"
+      ],
+      "properties": {
+        "topic_kind": {
+          "enum": [
+            "search_seo",
+            "direct_question",
+            "personal_experience",
+            "opinion_or_memo",
+            "case_study",
+            "other"
+          ]
+        },
+        "evidence_mode": {
+          "enum": [
+            "verified_search",
+            "user_real_question",
+            "hypothesis",
+            "platform_ai_only"
+          ]
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "platforms_checked": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "dropdown_matched": {
+          "type": "boolean"
+        },
+        "organic_post_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "real_comment_samples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "non_search_override_confirmed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        }
+      }
+    },
     "facet_element_id": {
       "type": "string",
       "pattern": "^element-[a-z0-9-]{2,60}$"
@@ -467,6 +534,7 @@
             "public-post",
             "comment-cluster",
             "search-query",
+            "existing-draft",
             "synthetic"
           ]
         },
