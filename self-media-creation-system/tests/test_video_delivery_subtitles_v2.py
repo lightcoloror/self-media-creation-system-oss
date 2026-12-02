@@ -20,6 +20,7 @@ import cover_workbench as w
 import publication_desk as desk
 import test_cover_strategy as cover_fixture
 import video_delivery as v
+import video_overlay_selection as overlays
 
 
 class VideoDeliverySubtitlesV2Tests(unittest.TestCase):
@@ -367,7 +368,7 @@ class VideoDeliverySubtitlesV2Tests(unittest.TestCase):
             layout_id='v2-final-layout',
             duration_seconds=6.0,
             ai_disclosure=self.overlay_ai,
-            medical_disclosure=dict(decision='not_applicable', reason='Synthetic nonmedical subtitle test.', text=''),
+            medical_disclosure=overlays.for_manifest(self.m)['medical'],
             candidate=rel(final),
             layout_evidence=rel(w.reference(ev)),
             required_roles=req_roles,
