@@ -23,7 +23,7 @@
     "skill_registry": {
       "path": "skill-registry.json",
       "schema_version": "1.2",
-      "canonical_json_sha256": "4f3da3bdc2423fcf2064158a27648e9350f06e1bc35a93e21f705a3e15718d52"
+      "canonical_json_sha256": "a89060962092acaa2a4a1c8438400d935e9a52bbc06faab285fb72eeae639867"
     },
     "quality_gates": {
       "path": "quality-gates.json",

@@ -273,7 +273,7 @@
         "skill_path": "../../../skills/content-fact-card/SKILL.md",
         "skill_sha256": "a69628936f141ce4a0ae95fcfd1502464bc8affae7f2f974f2113b71d3244951",
         "contract_binding_path": "../../../skills/content-fact-card/references/contract-binding.json",
-        "contract_binding_sha256": "607bf19e1ce6b181f34a2e3e7b54efca08b93e5a1b0921b47c0c1966674b88b5",
+        "contract_binding_sha256": "f2256119f569955c2fb7e4506af2528da8e2d8602ce7f73e52d4ef9cfaf54d96",
         "deployment_mode": "copy-only",
         "on_mismatch": "fail-closed"
       }
@@ -315,7 +315,7 @@
         "skill_path": "../../../skills/insurance-content-storycraft/SKILL.md",
         "skill_sha256": "9860d8dc9f824b792d6a8ff17bef29e14073ad9eb6d287f66e1ca40f62924746",
         "contract_binding_path": "../../../skills/insurance-content-storycraft/references/contract-binding.json",
-        "contract_binding_sha256": "f644215989a8359496e8eaad512561e5659819b1f4f905c27c7e16cc9e960ea2",
+        "contract_binding_sha256": "be0811429108ef0767964c6e30033a090a17a6ee2105e283480b2a57aef2b16d",
         "deployment_mode": "copy-only",
         "on_mismatch": "fail-closed"
       }
