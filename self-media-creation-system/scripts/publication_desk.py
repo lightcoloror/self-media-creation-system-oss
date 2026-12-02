@@ -476,6 +476,55 @@ def apply_cover_test_selection(item, candidate_ids, policy=None, platform_key=No
 
 
 
+def reader_replay_scope(data, item):
+    """Bind the reader replay to the current content and platform text."""
+    payload = dict(
+        project_id=data['project_id'], item_id=item['id'], title=item['title'],
+        item_kind=item.get('item_kind', 'video'), video=item.get('video'),
+        body_html=item.get('body_html'), images=item.get('images', []),
+        platform_fields={key: value['fields'] for key, value in item['platforms'].items()},
+    )
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                                     separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def _reader_replay_specific_text(value):
+    return isinstance(value, str) and bool(value.strip()) and value.strip().lower() not in {
+        'pass', 'passed', 'ok', '通过', '全部通过', '已读skill',
+    }
+
+
+def check_reader_replay(item, scope):
+    """Read the recorded minimum run without executing receipt contents."""
+    import cover_workbench as covers
+
+    ref = item.get('reader_replay_ref')
+    if ref is None:
+        raise ValueError('reader_replay_required')
+    evidence = covers.read(covers.bound(ref))
+    if not isinstance(evidence, dict) or evidence.get('schema_version') != 'self-media.reader-replay.v1':
+        raise ValueError('reader_replay_receipt_invalid')
+    if evidence.get('scope_sha256') != scope:
+        raise ValueError('reader_replay_scope_changed')
+    if any(not _reader_replay_specific_text(evidence.get(key)) for key in (
+            'reader_start', 'operation', 'environment_version', 'first_result_observation')):
+        raise ValueError('reader_replay_execution_details_required')
+    uncovered = evidence.get('uncovered_conditions')
+    if not isinstance(uncovered, list) or any(not _reader_replay_specific_text(value) for value in uncovered):
+        raise ValueError('reader_replay_uncovered_conditions_required')
+    author_dir = Path(evidence['author_project_dir'])
+    test_dir = Path(evidence['test_dir'])
+    if not author_dir.is_absolute() or not test_dir.is_absolute():
+        raise ValueError('reader_replay_absolute_paths_required')
+    author_dir, test_dir = author_dir.resolve(), test_dir.resolve()
+    if (not author_dir.is_dir() or not test_dir.is_dir()
+            or test_dir.is_relative_to(author_dir) or author_dir.is_relative_to(test_dir)):
+        raise ValueError('reader_replay_independent_test_dir_required')
+    result = covers.bound(evidence['first_result_ref']).resolve()
+    if not result.is_relative_to(test_dir) or not result.stat().st_size:
+        raise ValueError('reader_replay_first_result_must_be_nonempty_in_test_dir')
+
+
 def check_platforms(data, stage='submission'):
 
     """Fail closed on omitted platform work. Read image geometry, never trust ratio labels."""
@@ -488,12 +537,24 @@ def check_platforms(data, stage='submission'):
 
     issues = []
     review_items = []
+    reader_replays = []
 
     def issue(item, key, code, detail):
 
         issues.append(dict(item_id=item['id'], platform=key, code=code, detail=detail))
 
     for item in data['items']:
+
+        if item.get('reader_replay_required') is True or 'reader_replay_ref' in item:
+            scope = reader_replay_scope(data, item)
+            replay = dict(item_id=item['id'], scope_sha256=scope, complete=False)
+            try:
+                check_reader_replay(item, scope)
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+                issue(item, '*', 'reader_replay_incomplete', str(error))
+            else:
+                replay['complete'] = True
+            reader_replays.append(replay)
 
         target = data.get('target_platforms')
 
@@ -699,7 +760,8 @@ def check_platforms(data, stage='submission'):
                     issue(item, key, 'do_not_infer_violated', f'{key} / {fname}')
 
     return dict(policy_version=policy['version'], stage=stage, complete=not issues,
-                issues=issues, review_items=review_items)
+                issues=issues, review_items=review_items,
+                **({'reader_replays': reader_replays} if reader_replays else {}))
 
 
 _LABELED_FACT_METRIC_RE = re.compile(
@@ -1289,6 +1351,9 @@ def validate(data):
         ids.add(item['id'])
 
         if not isinstance(item.get('title'),str): raise ValueError('item_title_required')
+
+        if 'reader_replay_required' in item and not isinstance(item['reader_replay_required'], bool):
+            raise ValueError('invalid_reader_replay_required')
 
         pk=item.get('cover_pk')
 
@@ -1917,6 +1982,8 @@ def render(data, delivery_manifest=None, package_receipt=None):
     banner += (' CTA选择/位置已复核；允许有理由地不采用。' if cta['complete'] else ' CTA选择/位置复核待完成。')
 
     banner += (' 本地平台适配检查通过（按已记录规则）。' if preparation['complete'] else f" 本地适配缺项：{len(preparation['issues'])} 项。")
+    if any(not replay['complete'] for replay in preparation.get('reader_replays', [])):
+        banner += ' 可跟做教程还需核对从读者起点复跑的记录与首个产物。'
     prep_reviews = preparation['review_items']
     if prep_reviews:
         review_details = '；'.join(item['detail'] for item in prep_reviews)

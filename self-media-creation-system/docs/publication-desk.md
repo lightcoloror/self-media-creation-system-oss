@@ -63,6 +63,18 @@ python -B scripts/publication_desk.py render --input "PROJECT_DIR/发布辅助�
 
 ## 各项目共同验收
 
+### 承诺可跟做的教程
+
+教程向读者承诺可跟做时，在对应条目写入 `reader_replay_required: true`。从教程提供的起点另建测试目录，按正文步骤跑到第一个可打开的产物，并亲自打开核对。
+
+先运行 `check --stage preparation`，从 `platforms.reader_replays` 取当前条目的 `scope_sha256`。把复跑记录保存为 JSON，再以已有的 `path` / `sha256` 文件引用填入条目的 `reader_replay_ref` 并重跑检查。记录包含：
+
+- `schema_version: "self-media.reader-replay.v1"` 和本次 `scope_sha256`。当前正文制品、视频或平台文案变更时，重新核对。
+- `reader_start`、`operation`、`environment_version` 和 `first_result_observation`。写实际环境、实际步骤和打开产物后看到的结果。
+- `author_project_dir` 与 `test_dir`。两者均为已存在的绝对目录，并且互不包含。用 `first_result_ref` 绑定测试目录内非空首个产物的路径和 SHA-256，用 `uncovered_conditions` 数组记录未覆盖条件。
+
+记录中的操作仅供人工核对。发布桌检查当前文案范围、文件和记录，不执行其中的命令。复跑证据齐全后，仍按既有发布桌流程进行人工复核和手动提交。
+
 ### 完整发布台基线（2026-09-26 补齐）
 
 合集是固定模块，不是有数据才出现的可选功能：总览始终可见，每个平台始终提供合集名称/简介编辑与复制字段。无合集时留空、正常单条发布，不自动起名、不把空白当作漏项，不要求先点击添加按钮。旧数据缺字段时页面也必须显示空编辑框。划船歌项目明确无合集，不继承任何候选合集名称。
