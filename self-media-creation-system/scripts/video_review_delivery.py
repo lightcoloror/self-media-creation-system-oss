@@ -108,8 +108,13 @@ def validate_request(request: dict, purpose: str) -> None:
         raise ValueError("review_purpose_unsupported")
     if not isinstance(request, dict) or request.get("schema_version") != "self-media-human-review-request-pack.v1":
         raise ValueError("source_time_range_request_required")
-    if set(request) - ROOT_FIELDS:
+    allowed = ROOT_FIELDS | {"rough_cut_triage"} if purpose == "rough_cut_recipe" else ROOT_FIELDS
+    if set(request) - allowed:
         raise ValueError("review_export_or_unknown_root_fields_prohibited")
+    if "rough_cut_triage" in request:
+        import rough_cut_checks as checks
+
+        checks.bound(request["rough_cut_triage"])
     rows = request.get("requests")
     if not isinstance(rows, list) or not rows:
         raise ValueError("review_requests_required")
@@ -136,11 +141,7 @@ def prepare(request_path: Path, output_dir: Path, purpose: str, *, preparer=None
         purpose_continuity.check_consumer(context_ref, 'video_review', request)
     canonical = preparer is None
     if preparer is None:
-        vkp_src = ROOT.parent / "video-knowledge-pipeline" / "src"
-        if not (vkp_src / "video_knowledge_pipeline" / "targeted_review.py").is_file():
-            raise ValueError("canonical_vkp_targeted_review_unavailable_no_export_fallback")
-        sys.path.insert(0, str(vkp_src))
-        preparer = importlib.import_module("video_knowledge_pipeline.targeted_review").prepare_targeted_review_pack
+        preparer = _import_vkp_review().prepare_targeted_review_pack
     receipt = preparer(request_path, output_dir)
     if receipt.get("status") != "prepared" or receipt.get("media_copies_created") != 0:
         raise ValueError("review_delivery_not_zero_copy")
@@ -170,6 +171,51 @@ def prepare(request_path: Path, output_dir: Path, purpose: str, *, preparer=None
             "media_export_authorized": False, "human_review_completed": False}
 
 
+def _import_vkp_review():
+    vkp_src = (ROOT.parent / "video-knowledge-pipeline" / "src").resolve()
+    expected = vkp_src / "video_knowledge_pipeline" / "targeted_review.py"
+    if not expected.is_file():
+        raise ValueError("canonical_vkp_targeted_review_unavailable_no_export_fallback")
+    if str(vkp_src) not in sys.path:
+        sys.path.insert(0, str(vkp_src))
+    module = importlib.import_module("video_knowledge_pipeline.targeted_review")
+    if Path(module.__file__).resolve() != expected:
+        raise ValueError("canonical_vkp_targeted_review_source_mismatch")
+    return module
+
+
+def _post_cut_review(args) -> dict:
+    import rough_cut_checks as checks
+
+    if args.action == "post-cut":
+        audit, request = checks.prepare(args, explicit_evidence_only=True)
+        automatic = request is not None
+    else:
+        audit = args.audit.resolve(strict=True)
+        request, automatic = checks.make_triaged_request(audit, args.triage, args.output_dir.resolve())
+
+    report = checks.load(audit)
+    result = {"audit": str(audit), "rough_cut_delivery": report["registration"], "candidate": report["candidate"],
+              "media_export_authorized": False, "human_review_completed": False}
+    if report.get("status") == "needs_new_candidate_evidence":
+        return {**result, "status": "needs_new_candidate_evidence", "author_review_ready": False,
+                "proposed_retake_cut_count": len(report["proposed_retake_cuts"])}
+    if request is None:
+        return {**result, "status": "needs_agent_triage", "author_review_ready": False,
+                "triage_template": str(audit.parent / "rough-cut-triage-template.json"),
+                "candidate_count": len(checks.review_items(report))}
+
+    review = prepare(request, args.output_dir / "review", "rough_cut_recipe")
+    result.update(status="needs_review", review_page=review["review_html"], bundle_dir=review["bundle_dir"],
+                  media_copies_created=review["media_copies_created"],
+                  accept_inputs={"audit": str(audit), "pack": review["pack_path"], "decisions": review["decisions_path"]})
+    if automatic:
+        result["rough_cut_acceptance"] = checks.save_automatic_review(audit, Path(review["bundle_dir"]))
+        result.update(status="machine_review_accepted" if args.action == "post-cut" else "agent_review_accepted",
+                      review_page=None)
+    return result
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -191,6 +237,21 @@ def main(argv=None) -> int:
     audit_audio.add_argument("--script", type=Path)
     audit_audio.add_argument("--identity", type=Path)
     audit_audio.add_argument("--omit", action="append", default=[])
+    post = sub.add_parser("post-cut", help="Audit an encoded rough cut using existing local VKP evidence")
+    for flag in ("candidate", "script", "timeline", "identity", "output-dir", "vkp-run"):
+        post.add_argument("--" + flag, type=Path, required=True)
+    post.add_argument("--omit", action="append", default=[])
+    post.add_argument("--registration", type=Path)
+    triage = sub.add_parser("post-cut-triage", help="Prepare only review items left for the author after triage")
+    for flag in ("audit", "triage", "output-dir"):
+        triage.add_argument("--" + flag, type=Path, required=True)
+    for command in (post, triage):
+        command.add_argument("--serve", action="store_true", help="Serve pending review over loopback")
+        command.add_argument("--open", action="store_true", help="Serve and open pending review in a browser")
+        command.add_argument("--port", type=int, default=0)
+    accept = sub.add_parser("post-cut-accept", help="Verify saved VKP decisions and write a fresh acceptance receipt")
+    for flag in ("audit", "pack", "decisions", "output"):
+        accept.add_argument("--" + flag, type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.action in {"pre-review-audio-prepare", "pre-review-audio-audit"}:
@@ -210,10 +271,27 @@ def main(argv=None) -> int:
                     preparation_path=args.prepared, vkp_run_path=args.vkp_run,
                     script_path=args.script, identity_path=args.identity, omissions=args.omit,
                 )
-        elif args.action == "policy":
-            result = dict(POLICY)
+        elif args.action in ("post-cut", "post-cut-triage"):
+            if not 0 <= args.port <= 65535:
+                raise ValueError("review_port_out_of_range")
+            result = _post_cut_review(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+            if result["status"] == "needs_review" and (args.serve or args.open):
+                command = ["serve", result["bundle_dir"], "--host", "127.0.0.1", "--port", str(args.port)]
+                _import_vkp_review().main(command + (["--open"] if args.open else []))
+            return 0
+        elif args.action == "post-cut-accept":
+            import rough_cut_checks as checks
+
+            receipt = checks.verify_review(args.audit, args.pack, args.decisions)
+            saved = checks.load(checks.bound(receipt["review"]))
+            checks.write_new(args.output, receipt)
+            result = {"status": "accepted", "path": str(args.output),
+                      "review_kind": "machine" if saved["reviewer"] == checks.AUTO_REVIEWER else "saved_review",
+                      "media_export_authorized": False}
         else:
-            result = prepare(args.request, args.output_dir, args.purpose, context_manifest=args.context_manifest)
+            result = dict(POLICY) if args.action == "policy" else prepare(
+                args.request, args.output_dir, args.purpose, context_manifest=args.context_manifest)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, wave.Error) as exc:
         print(json.dumps({"status": "blocked", "code":getattr(exc,'code',type(exc).__name__), "error": str(exc), "media_export_authorized": False}, ensure_ascii=False))
         return 2

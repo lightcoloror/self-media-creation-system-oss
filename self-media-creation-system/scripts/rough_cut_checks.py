@@ -216,7 +216,9 @@ def technical(candidate, output, expected_seconds):
             "audio_video_duration_difference_s": skew, "decoder": ref(receipt), "log": ref(log), "candidates": findings}
 
 
-def prepare(args):
+def prepare(args, *, explicit_evidence_only=False):
+    if explicit_evidence_only and not args.vkp_run:
+        raise ValueError("explicit_vkp_run_required")
     candidate, script, timeline = ref(args.candidate), ref(args.script), ref(args.timeline)
     expected_duration = timeline_rows(load(timeline["path"]))[-1]["target_end"]
     output = args.output_dir.resolve()
@@ -237,6 +239,11 @@ def prepare(args):
     for omission in args.omit:
         expected = expected.replace(omission, "", 1)
     cuts = safe_retake_cuts(canonical(expected), segments, bound(tech["log"]).read_text(encoding="utf-8", errors="replace"))
+    deferred_cuts = list(cuts) if explicit_evidence_only else []
+    if deferred_cuts:
+        # A new encode needs its own VKP evidence. The public CLI cannot supply
+        # it by invoking the private managed ASR route.
+        cuts = []
     source = None
     if cuts:
         source = {"registration": registration_ref, "vkp": vkp, "technical": tech, "comparison": comparison}
@@ -254,9 +261,13 @@ def prepare(args):
               "source_coverage": coverage,
               "project_identity": load(args.identity), "intentional_omissions": args.omit,
               "applied_cuts": cuts, "pre_repair": source}
+    audit = output / "rough-cut-check.json"
+    if deferred_cuts:
+        report.update(status="needs_new_candidate_evidence", automatic_review=False, proposed_retake_cuts=deferred_cuts)
+        write_new(audit, report)
+        return audit, None
     rows = review_items(report)
     report["automatic_review"] = not rows
-    audit = output / "rough-cut-check.json"
     write_new(audit, report)
     if rows:
         write_new(output / "rough-cut-triage-template.json", {
@@ -284,7 +295,8 @@ def save_automatic_review(audit, bundle):
     pack_path = bundle / "targeted-review-pack.json"
     decisions_path = bundle / "targeted-review-decisions.json"
     _, pack = vkp.load_targeted_review_bundle(bundle)
-    initial = load(decisions_path)
+    initial_ref = ref(decisions_path)
+    initial = load(bound(initial_ref))
     if (initial.get("reviewer") != "待填写" or initial.get("status") != "in_progress"
             or initial.get("pack_payload_sha256") != pack["pack_payload_sha256"]
             or not initial.get("decisions") or any(row["decision"] != "pending" for row in initial["decisions"])):
@@ -299,16 +311,28 @@ def save_automatic_review(audit, bundle):
             raise ValueError("rough_cut_requires_author_decisions")
     elif not report.get("automatic_review") or review_items(report):
         raise ValueError("rough_cut_requires_agent_triage")
-    vkp.write_json(decisions_path, receipt)
     output = bundle.parent / "rough-cut-acceptance.json"
-    write_new(output, verify_review(audit, pack_path, decisions_path))
+    if os.path.lexists(output):
+        raise ValueError("rough_cut_acceptance_already_exists")
+    result, _ = _verify_review(audit, pack_path, decisions_path, proposed_decisions=receipt)
+    bound(initial_ref)
+    vkp.write_json(decisions_path, receipt)
+    write_new(output, {**result, "review": ref(decisions_path)})
     return ref(output)
 
 
 def verify_review(audit_path, pack_path, decisions_path):
-    audit = load(audit_path)
+    result, decisions_ref = _verify_review(audit_path, pack_path, decisions_path)
+    return {**result, "review": decisions_ref}
+
+
+def _verify_review(audit_path, pack_path, decisions_path, *, proposed_decisions=None):
+    audit_ref = ref(audit_path)
+    audit = load(bound(audit_ref))
     if audit.get("schema") != AUDIT_SCHEMA:
         raise ValueError("rough_cut_check_report_required")
+    if audit.get("status") == "needs_new_candidate_evidence" or audit.get("proposed_retake_cuts"):
+        raise ValueError("rough_cut_retake_requires_new_candidate_evidence")
     candidate = bound(audit["candidate"])
     for entry in [audit["script"], audit["timeline"], *audit["vkp"], audit["technical"]["decoder"], audit["technical"]["log"]]:
         bound(entry)
@@ -317,6 +341,7 @@ def verify_review(audit_path, pack_path, decisions_path):
     from video_knowledge_pipeline.targeted_review import load_targeted_review_bundle, compose_review_receipt
     pack_path = Path(pack_path).resolve()
     decisions_path = Path(decisions_path).resolve()
+    pack_ref = ref(pack_path)
     bundle, pack = load_targeted_review_bundle(pack_path.parent)
     if pack_path.name != "targeted-review-pack.json" or decisions_path != bundle / "targeted-review-decisions.json":
         raise ValueError("saved_vkp_review_required")
@@ -324,8 +349,7 @@ def verify_review(audit_path, pack_path, decisions_path):
     request_ref = ref(request)
     if request_ref["sha256"] != pack["source_request_sha256"]:
         raise ValueError("review_not_bound_to_current_rough_cut_check")
-    request_data = load(request)
-    audit_ref = ref(audit_path)
+    request_data = load(bound(request_ref))
     scope = "post_cut_check:" + audit_ref["sha256"]
     triage = request_data.get("rough_cut_triage")
     if triage:
@@ -343,11 +367,19 @@ def verify_review(audit_path, pack_path, decisions_path):
     source, = pack["sources"]
     if Path(source["path"]).resolve() != candidate or source["sha256"] != audit["candidate"]["sha256"]:
         raise ValueError("rough_cut_review_media_mismatch")
+    packed_rows, request_rows = pack["requests"], request_data["requests"]
+    if len(packed_rows) != len(request_rows) or any(
+            packed["source_id"] != source["source_id"] or packed["review_access_mode"] != "source_time_range"
+            or any(packed[key] != row[key] for key in (
+                "review_id", "review_start_seconds", "review_end_seconds", "review_purpose", "review_question"))
+            for packed, row in zip(packed_rows, request_rows)):
+        raise ValueError("rough_cut_review_projection_mismatch")
     if audit.get("registration"):
         record = registration(audit["registration"])
         if record["candidate"] != audit["candidate"] or record["timeline_map"] != audit["timeline"]:
             raise ValueError("rough_cut_review_registration_mismatch")
-    decisions = load(decisions_path)
+    decisions_ref = ref(decisions_path)
+    decisions = load(bound(decisions_ref)) if proposed_decisions is None else proposed_decisions
     reviewed = decisions.get("decisions", [])
     expected_ids = {item["review_id"] for item in pack["requests"]}
     machine = decisions.get("reviewer") == AUTO_REVIEWER
@@ -365,8 +397,10 @@ def verify_review(audit_path, pack_path, decisions_path):
     from video_knowledge_pipeline.targeted_review import _payload_sha256
     if decisions["receipt_payload_sha256"] != _payload_sha256(decisions, "receipt_payload_sha256"):
         raise ValueError("rough_cut_review_receipt_integrity_failed")
-    return {"schema": READY_SCHEMA, "candidate": audit["candidate"], "audit": ref(audit_path),
-            "pack": ref(pack_path), "review": ref(decisions_path)}
+    for current in (decisions_ref, request_ref, audit_ref, pack_ref):
+        bound(current)
+    return ({"schema": READY_SCHEMA, "candidate": audit["candidate"], "audit": audit_ref,
+             "pack": pack_ref}, decisions_ref)
 
 
 def require_ready(path, candidate):
@@ -738,6 +772,10 @@ def triaged_scope(audit_ref, triage_ref):
 def make_triaged_request(audit_path, triage_path, root):
     audit_ref, triage_ref = ref(audit_path), ref(triage_path)
     report = load(bound(audit_ref))
+    if report.get("schema") != AUDIT_SCHEMA:
+        raise ValueError("rough_cut_check_report_required")
+    if report.get("status") == "needs_new_candidate_evidence" or report.get("proposed_retake_cuts"):
+        raise ValueError("rough_cut_retake_requires_new_candidate_evidence")
     candidate = bound(report["candidate"])
     rows = validated_triage(report, audit_ref, load(bound(triage_ref)))
     root.mkdir(parents=True, exist_ok=False)
