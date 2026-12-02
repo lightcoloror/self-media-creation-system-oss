@@ -126,6 +126,13 @@ preflight/check 每次重新哈希、探测媒体、运行 VKP 字幕检查和�
 - **导出后。** 记录 self-media.video-material-final-review.v1，填写当前 project_id、intake_ref、video、reviewer、screen_recording_checked、sample_receipts、entries。逐项记录 present 或 removed。删去的素材列 reason 且 ranges 留空。已用素材逐段列 ranges 中的 start_seconds、end_seconds、sample_seconds、frame_ref、credit（visible_checked 或 not_required）、processing_checked 和 observation。observation 说明显示内容、来源标注或其不适用依据以及处理情况。使用既有 FFmpeg 出口抽帧回执，核对来源文件为当前成片，采样时刻落在所报区间内。
 - **换版重检。** 原件、采用文件、使用依据、清单、采样和成片文件均使用现有 path 与 SHA-256 引用。修改登记或成片需重新关联受影响的检查。完整视频交付会核对渲染回执已标记的外来素材输入。录屏嵌入的素材需对照画面检查。清单验证不推断许可，也不替代独立隐私复扫及作者验收。
 
+有高亮或独立复核要求的素材，可在入剪项填 `review_practices`，并在每一段实际使用区间的 `review_practice_checks` 提交对应记录。
+
+- `evidence_highlight` 记录源图与高亮的变换和对齐、语境保留、手机可读性。填写 `same_transform_checked`、`aligned_checked`、`context_preserved`、`mobile_readable`、具体 `note` 和 `second_frame_ref`、`second_sample_seconds`。第二帧使用当前成片同一区间内的另一个已抽样时刻。
+- `second_read_only_review` 填 `producer`、`reviewer`、`mode: read_only` 及具体 `focus`、`legibility`、`motion`、`retain`。工具检查记录的两方标识是否不同。操作者负责确认实际复核人与检查内容。
+
+将素材清单和成片复核绑定到交付清单后，用原 `video-delivery materials-check` 检查。已有素材清单仍可沿用。
+
 ~~~~text
 video-delivery materials-bind --input <manifest.json> --material-intake <intake.json> [--material-review <final-review.json>] --output <新的manifest.json>
 video-delivery materials-check --input <manifest.json>

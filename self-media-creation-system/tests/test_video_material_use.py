@@ -61,6 +61,45 @@ class MaterialUseTests(unittest.TestCase):
         self.assertEqual(self.final()['use_ranges'], 1)
         self.renderer.validate_ffmpeg_execution_receipt.assert_called_once()
 
+    def test_declared_material_practices_require_current_frame_and_distinct_read_only_review(self):
+        for invalid in (['unknown'], ['evidence_highlight', 'evidence_highlight']):
+            self.asset['review_practices'] = invalid
+            self.write_intake()
+            with self.assertRaisesRegex(ValueError, 'practice_not_allowlisted'):
+                materials.check_intake(self.manifest)
+
+        self.asset['review_practices'] = ['evidence_highlight', 'second_read_only_review']
+        self.write_intake()
+        self.review['intake_ref'] = self.manifest['material_intake_ref']
+        self.write_review()
+        with self.assertRaisesRegex(ValueError, 'practice_evidence_mismatch'):
+            self.final()
+
+        second = self.artifact('second.jpg', b'second synthetic frame')
+        self.receipt['outputs'].append(dict(role='frame', artifact=second, media_time_s=1.4))
+        self.review['sample_receipts'] = [self.json_ref('frames', self.receipt)]
+        span = self.review['entries'][0]['ranges'][0]
+        span['review_practice_checks'] = dict(
+            evidence_highlight=dict(same_transform_checked=True, aligned_checked=True,
+                                    context_preserved=True, mobile_readable=True, second_frame_ref=second,
+                                    second_sample_seconds=1.4, note='Both samples preserve the highlighted limit.'),
+            second_read_only_review=dict(producer='Fixture maker', reviewer='Fixture observer', mode='read_only',
+                                         focus='Start with the heading', legibility='The title stays clear',
+                                         motion='The second animation adds little', retain='Keep quote and timing'),
+        )
+        self.write_review()
+        self.assertEqual(self.final()['use_ranges'], 1)
+        highlight = span['review_practice_checks']['evidence_highlight']
+        highlight['second_sample_seconds'] = 1.2
+        self.write_review()
+        with self.assertRaisesRegex(ValueError, 'requires_second_bound_frame'):
+            self.final()
+        highlight['second_sample_seconds'] = 1.4
+        span['review_practice_checks']['second_read_only_review']['reviewer'] = ' fixture maker '
+        self.write_review()
+        with self.assertRaisesRegex(ValueError, 'distinct_read_only_review'):
+            self.final()
+
     def test_missing_and_pending_intake_block(self):
         self.manifest['material_intake_ref'] = None
         with self.assertRaisesRegex(ValueError, 'material_intake_required'):

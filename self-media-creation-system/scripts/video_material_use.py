@@ -14,6 +14,8 @@ REDRAW_CHECKS = ('facts_checked', 'independent_design_checked', 'credit_checked'
 CARD_REPLACEMENT_SCHEMA = 'self-media.recorded-card-replacement.v1'
 CAPTURE_SCHEMA = 'self-media.evidence-image-capture.v1'
 CARD_VISUAL_CHECKS = ('text_matches', 'ghosting_clear', 'seams_clear')
+MATERIAL_REVIEW_PRACTICES = {'evidence_highlight', 'second_read_only_review'}
+REVIEW_PLACEHOLDERS = {'pass', 'passed', 'ok', '通过', '全部通过', '已读skill'}
 RENDER_ASSET_ROLES = {'evidence_overlay', 'overlay_image', 'b_roll', 'broll',
                       'stock_media', 'background_music', 'music_track', 'sound_effect'}
 
@@ -33,6 +35,10 @@ def _key(reference):
 
 def _required_text(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def _specific_review_text(value):
+    return _required_text(value) and value.strip().casefold() not in REVIEW_PLACEHOLDERS
 
 
 def _time(value):
@@ -155,6 +161,12 @@ def intake(manifest, *, require_ready=True):
             raise ValueError('material_entry_method_required: ' + item_id)
         if not _required_text(row.get('source')) or not _required_text(row.get('processing')):
             raise ValueError('material_source_and_processing_required: ' + item_id)
+        review_practices = row.get('review_practices', [])
+        if (not isinstance(review_practices, list)
+                or any(not isinstance(name, str) or name not in MATERIAL_REVIEW_PRACTICES
+                       for name in review_practices)
+                or len(review_practices) != len(set(review_practices))):
+            raise ValueError('material_review_practice_not_allowlisted: ' + item_id)
         covers.bound(row.get('original_ref'))
         covers.bound(row.get('adopted_ref'))
         basis = row['use_basis']
@@ -226,6 +238,38 @@ def check_layout_inventory(layout, cues, source_ranges):
     return len({element_id for element_id, _ in required})
 
 
+def _check_review_practices(item, segment, samples, start, end, time):
+    item_id = item['id']
+    checks = segment.get('review_practice_checks', {})
+    if not isinstance(checks, dict) or set(checks) != set(item.get('review_practices', [])):
+        raise ValueError('material_review_practice_evidence_mismatch: ' + item_id)
+    if 'evidence_highlight' in checks:
+        review = checks['evidence_highlight']
+        flags = {'same_transform_checked', 'aligned_checked', 'context_preserved', 'mobile_readable'}
+        if (not isinstance(review, dict)
+                or set(review) != flags | {'second_frame_ref', 'second_sample_seconds', 'note'}
+                or any(review[key] is not True for key in flags)
+                or not _specific_review_text(review['note'])):
+            raise ValueError('material_highlight_visual_review_incomplete: ' + item_id)
+        second_time = _time(review['second_sample_seconds'])
+        frame = review['second_frame_ref']
+        if (not start <= second_time < end or second_time == time
+                or not isinstance(frame, dict)
+                or not all(_required_text(frame.get(key)) for key in ('path', 'sha256'))
+                or _key(frame) == _key(segment['frame_ref'])
+                or second_time not in samples.get(_key(frame), ())):
+            raise ValueError('material_highlight_requires_second_bound_frame: ' + item_id)
+        covers.bound(frame)
+    if 'second_read_only_review' in checks:
+        review = checks['second_read_only_review']
+        text_fields = {'producer', 'reviewer', 'focus', 'legibility', 'motion', 'retain'}
+        if (not isinstance(review, dict) or set(review) != text_fields | {'mode'}
+                or review['mode'] != 'read_only'
+                or any(not _specific_review_text(review[key]) for key in text_fields)
+                or review['reviewer'].strip().casefold() == review['producer'].strip().casefold()):
+            raise ValueError('material_second_review_requires_distinct_read_only_review: ' + item_id)
+
+
 def check_final(manifest, candidate, duration, renderer):
     items, pending = intake(manifest, require_ready=False)
     review = _read(manifest.get('material_final_review_ref'), 'material_final_review_required')
@@ -276,6 +320,7 @@ def check_final(manifest, candidate, duration, renderer):
                 checks = segment.get('card_visual_checks')
                 if not isinstance(checks, dict) or any(checks.get(key) is not True for key in CARD_VISUAL_CHECKS):
                     raise ValueError('material_card_visual_review_incomplete: ' + item_id)
+            _check_review_practices(item, segment, samples, start, end, time)
             uses += 1
     if pending:
         raise ValueError('material_use_basis_pending: ' + ', '.join(pending))
