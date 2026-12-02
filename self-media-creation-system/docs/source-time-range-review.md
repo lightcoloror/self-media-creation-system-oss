@@ -7,12 +7,31 @@
 
 ```powershell
 python scripts/self_media_agent.py video-review policy
-python scripts/self_media_agent.py video-review pre-review-audio-audit --timeline <timeline.json> --script <script.md> --identity <identity.json> --output-dir <new-review-dir>
+python scripts/self_media_agent.py video-review pre-review-audio-prepare --timeline <timeline.json> --output-dir <new-preparation-dir>
 python scripts/self_media_agent.py video-review prepare --purpose rough_cut_recipe --request <request.json> --output-dir <new-review-dir>
 ```
 
 `--purpose` 允许 `rough_cut_recipe`、`fine_cut_recipe`、`material_requirement`。
 输入复用 `self-media-human-review-request-pack.v1`：每项包含原片路径、SHA-256、原片起止秒数、审核问题。顺序即配方审核顺序；时间均为原片时间，不是拼接后的时间。
+
+### 2026-12-02 | Codex：公开版粗剪预审
+
+按仓库根目录的 [快速上手](../../QUICKSTART_ZH.md) 安装锁定的公开 VKP 和本地 SenseVoice 运行依赖。请将 VKP 源码放在仓库根目录下的 `video-knowledge-pipeline`，让 FFmpeg 和 ffprobe 在命令行可用。使用显式 FFmpeg 路径时，可在下面两个 Self Media 命令中加上 `--ffmpeg <可执行文件>`。从本项目 `self-media-creation-system` 目录开始。
+
+1. 用已有粗剪时间表生成预审 WAV。时间表的 `segments` 每项需要 `source_ref`（原片路径和 SHA-256）、`source_start`、`source_end`。时间单位是秒。准备命令产出 `postcut-concat-16k.wav`、`postcut-timeline-fixed.json` 和 `pre-review-audio-preparation.json`。此时状态为 `awaiting_vkp_evidence`。如需保留原有切点，可在准备时加 `--no-auto-fix`。
+2. 保持准备目录和文件原位，用公开 VKP 对步骤 1 的原路径执行转写。示例中的目录和文件名可自行替换。
+
+```powershell
+video-knowledge prepare-local-video-run <preparation-dir>/postcut-concat-16k.wav <new-vkp-dir> --execute-asr --asr-preset sensevoice --no-frame-extract --no-scene-detect
+```
+
+3. 将 VKP 输出的 `video-knowledge-run.json` 传回审核命令。可加 `--script <定稿>`、`--identity <项目身份>`。项目身份使用 VKP 的 `topic_title`、`video_title`、`video_id`。审核目录必须为新目录。
+
+```powershell
+python scripts/self_media_agent.py video-review pre-review-audio-audit --timeline <timeline.json> --prepared <preparation-dir>/pre-review-audio-preparation.json --vkp-run <vkp-dir>/video-knowledge-run.json --output-dir <new-review-dir>
+```
+
+审核重算同一时间表的切点、拼接后的音频样本和修正时间表。VKP 回执应引用原路径的 WAV 且 SHA-256 一致，并带有已完成的本地 SenseVoice 原始输出、分块清单和规范转写。原时间表、准备 WAV 或修正时间表有变化时，重新从步骤 1 开始。传入公开 VKP 生成的原始回执及关联文件。命令会拒绝转写计划和带合成夹具标记的证据，不会自动开启转写。即使机器筛出 `verified_keep`，人工判断和视频导出仍有各自的入口。
 
 ### 2026-11-22 15:23 +08:00 | Antigravity：审核窗口「所听即最终效果」+ 纯音频 VKP 二次复核分流默认规则
 

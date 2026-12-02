@@ -6,7 +6,10 @@ import importlib
 import json
 import hashlib
 import math
+import shutil
+import subprocess
 import sys
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,10 +179,42 @@ def main(argv=None) -> int:
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--purpose", choices=PURPOSES, required=True)
     p.add_argument("--context-manifest", type=Path)
+    prepare_audio = sub.add_parser("pre-review-audio-prepare", help="Prepare the rough-cut WAV for a separate local VKP run")
+    audit_audio = sub.add_parser("pre-review-audio-audit", help="Audit the rough cut using VKP evidence for the prepared WAV")
+    for audio in (prepare_audio, audit_audio):
+        audio.add_argument("--timeline", type=Path, required=True)
+        audio.add_argument("--output-dir", type=Path, required=True)
+        audio.add_argument("--ffmpeg", help="FFmpeg executable or command (default: ffmpeg on PATH)")
+    prepare_audio.add_argument("--no-auto-fix", action="store_true")
+    audit_audio.add_argument("--prepared", type=Path, required=True)
+    audit_audio.add_argument("--vkp-run", type=Path, required=True)
+    audit_audio.add_argument("--script", type=Path)
+    audit_audio.add_argument("--identity", type=Path)
+    audit_audio.add_argument("--omit", action="append", default=[])
     args = parser.parse_args(argv)
     try:
-        result = dict(POLICY) if args.action == "policy" else prepare(args.request, args.output_dir, args.purpose, context_manifest=args.context_manifest)
-    except (ValueError, OSError, KeyError, TypeError) as exc:
+        if args.action in {"pre-review-audio-prepare", "pre-review-audio-audit"}:
+            from rough_cut_checks import pre_review_audio_audit
+
+            ffmpeg = args.ffmpeg or shutil.which("ffmpeg")
+            if not ffmpeg:
+                raise ValueError("ffmpeg_executable_not_found_set_path_or_use_ffmpeg")
+            if args.action == "pre-review-audio-prepare":
+                result = pre_review_audio_audit(
+                    args.timeline, args.output_dir, ffmpeg_bin=ffmpeg,
+                    auto_fix_edges=not args.no_auto_fix, prepare_audio_only=True,
+                )
+            else:
+                result = pre_review_audio_audit(
+                    args.timeline, args.output_dir, ffmpeg_bin=ffmpeg,
+                    preparation_path=args.prepared, vkp_run_path=args.vkp_run,
+                    script_path=args.script, identity_path=args.identity, omissions=args.omit,
+                )
+        elif args.action == "policy":
+            result = dict(POLICY)
+        else:
+            result = prepare(args.request, args.output_dir, args.purpose, context_manifest=args.context_manifest)
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, wave.Error) as exc:
         print(json.dumps({"status": "blocked", "code":getattr(exc,'code',type(exc).__name__), "error": str(exc), "media_export_authorized": False}, ensure_ascii=False))
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2))

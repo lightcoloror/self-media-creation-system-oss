@@ -67,12 +67,16 @@ def run_local_vkp(candidate, output):
     return output / "video-knowledge-run.json"
 
 
-def vkp_transcript(candidate, run_path):
+def vkp_transcript(candidate, run_path, *, reject_fixture_evidence=False):
     run = load(run_path)
+    if not isinstance(run, dict):
+        raise ValueError("completed_vkp_run_required")
+    if reject_fixture_evidence and run.get("synthetic_fixture_only") is True:
+        raise ValueError("synthetic_vkp_evidence_prohibited")
     if run.get("schema") != "video_knowledge_local_video_run.v1" or run.get("ok") is not True:
         raise ValueError("completed_vkp_run_required")
-    execution = run["asr_run"]
-    if execution.get("execute") is not True or execution.get("provider") != "sensevoice":
+    execution = run.get("asr_run")
+    if not isinstance(execution, dict) or execution.get("execute") is not True or execution.get("provider") != "sensevoice":
         raise ValueError("executed_local_sensevoice_required")
     raw_path = Path(execution["raw_output_json"])
     raw = load(raw_path)
@@ -85,6 +89,10 @@ def vkp_transcript(candidate, run_path):
         raise ValueError("vkp_run_not_for_current_encoded_rough_cut")
     transcript_path = Path(run["transcript_path"])
     transcript = load(transcript_path)
+    if reject_fixture_evidence and any(
+        item.get("synthetic_fixture_only") is True for item in (execution, raw, manifest, transcript)
+    ):
+        raise ValueError("synthetic_vkp_evidence_prohibited")
     if Path(transcript["source_path"]).resolve() != raw_path.resolve():
         raise ValueError("vkp_transcript_raw_source_mismatch")
     segments = transcript["segments"]
@@ -744,6 +752,7 @@ def make_triaged_request(audit_path, triage_path, root):
 
 
 PRE_REVIEW_AUDIT_SCHEMA = "self-media.pre-review-audio-audit.v1"
+PRE_REVIEW_PREPARATION_SCHEMA = "self-media.pre-review-audio-preparation.v1"
 AUDIO_AUDIT_SAMPLE_RATE = 16000
 EDGE_WINDOW_SECONDS = 0.025
 EDGE_FADE_SECONDS = 0.010
@@ -884,6 +893,19 @@ def _write_concat_wav(path, chunks, sr=AUDIO_AUDIT_SAMPLE_RATE):
         wf.writeframes(combined.tobytes())
 
 
+def _verify_concat_audio(path, chunks, sr):
+    with wave.open(str(path), "rb") as audio:
+        profile = (audio.getnchannels(), audio.getsampwidth(), audio.getframerate(), audio.getnframes())
+        if profile != (1, 2, sr, sum(len(chunk) for chunk in chunks)):
+            raise ValueError("prepared_audio_does_not_match_current_timeline")
+        for chunk in chunks:
+            if sys.byteorder != "little":
+                chunk = array.array("h", chunk)
+                chunk.byteswap()
+            if audio.readframes(len(chunk)) != chunk.tobytes():
+                raise ValueError("prepared_audio_does_not_match_current_timeline")
+
+
 def _apply_fade_copy(seg_samples, sr=AUDIO_AUDIT_SAMPLE_RATE):
     out = array.array("h", seg_samples)
     fade_n = min(int(round(EDGE_FADE_SECONDS * sr)), len(out) // 4)
@@ -932,8 +954,32 @@ def pre_review_audio_audit(
     ffmpeg_bin=None,
     vkp_runner=None,
     preparer=None,
+    prepare_audio_only=False,
+    preparation_path=None,
 ):
     timeline_path = Path(timeline_path).resolve(strict=True)
+    timeline_ref = ref(timeline_path)
+    preparation = preparation_ref = None
+    if prepare_audio_only and (preparation_path is not None or vkp_run_path is not None):
+        raise ValueError("pre_review_audio_preparation_cannot_consume_evidence")
+    if preparation_path is not None:
+        if vkp_run_path is None:
+            raise ValueError("explicit_vkp_run_required")
+        preparation_ref = ref(preparation_path)
+        preparation = load(bound(preparation_ref))
+        if (
+            not isinstance(preparation, dict)
+            or preparation.get("schema") != PRE_REVIEW_PREPARATION_SCHEMA
+            or preparation.get("status") != "awaiting_vkp_evidence"
+            or type(preparation.get("auto_fix_edges")) is not bool
+        ):
+            raise ValueError("pre_review_audio_preparation_required")
+        if preparation.get("timeline_source") != timeline_ref:
+            raise ValueError("prepared_audio_timeline_changed")
+        auto_fix_edges = preparation["auto_fix_edges"]
+        concat_wav = bound(preparation["concat_audio_wav"])
+        fixed_timeline_path = bound(preparation["fixed_timeline"])
+
     timeline_doc = load(timeline_path)
     normalized_rows = timeline_rows(timeline_doc)
     raw_rows = list(timeline_doc.get("segments", timeline_doc.get("nle_segments")))
@@ -1089,19 +1135,48 @@ def pre_review_audio_audit(
         })
         fixed_segments.append(fixed_seg)
 
-    concat_wav = output_dir / "postcut-concat-16k.wav"
-    _write_concat_wav(concat_wav, chunks, sr)
-    concat_ref = ref(concat_wav)
-
     fixed_timeline_doc = {k: v for k, v in timeline_doc.items() if k not in ("segments", "nle_segments")}
     fixed_timeline_doc["segments"] = fixed_segments
-    fixed_timeline_path = output_dir / "postcut-timeline-fixed.json"
-    write_new(fixed_timeline_path, fixed_timeline_doc)
+
+    if preparation is None:
+        concat_wav = output_dir / "postcut-concat-16k.wav"
+        _write_concat_wav(concat_wav, chunks, sr)
+        concat_ref = ref(concat_wav)
+        fixed_timeline_path = output_dir / "postcut-timeline-fixed.json"
+        write_new(fixed_timeline_path, fixed_timeline_doc)
+    else:
+        _verify_concat_audio(concat_wav, chunks, sr)
+        if load(fixed_timeline_path) != fixed_timeline_doc:
+            raise ValueError("prepared_fixed_timeline_does_not_match_current_timeline")
+        bound(preparation["timeline_source"])
+        bound(preparation["fixed_timeline"])
+        bound(preparation["concat_audio_wav"])
+        concat_ref = preparation["concat_audio_wav"]
+
+    if prepare_audio_only:
+        bound(timeline_ref)
+        preparation_path = output_dir / "pre-review-audio-preparation.json"
+        preparation = {
+            "schema": PRE_REVIEW_PREPARATION_SCHEMA,
+            "status": "awaiting_vkp_evidence",
+            "timeline_source": timeline_ref,
+            "fixed_timeline": ref(fixed_timeline_path),
+            "concat_audio_wav": concat_ref,
+            "auto_fix_edges": auto_fix_edges,
+            "media_export_authorized": False,
+        }
+        write_new(preparation_path, preparation)
+        return {**preparation, "preparation": str(preparation_path)}
 
     run_path = Path(vkp_run_path).resolve(strict=True) if vkp_run_path else (vkp_runner or run_local_vkp)(
         concat_wav, output_dir / "vkp"
     )
-    vkp_segments, vkp_refs = vkp_transcript(concat_ref, run_path)
+    if preparation_ref is None:
+        vkp_segments, vkp_refs = vkp_transcript(concat_ref, run_path)
+    else:
+        vkp_segments, vkp_refs = vkp_transcript(concat_ref, run_path, reject_fixture_evidence=True)
+        bound(preparation_ref)
+        bound(concat_ref)
 
     findings = []
     review_cards = []
@@ -1275,6 +1350,8 @@ def pre_review_audio_audit(
         "source_coverage": coverage,
         "findings": findings,
     }
+    if preparation_ref is not None:
+        audit_report["audio_preparation"] = preparation_ref
     audit_path = output_dir / "pre-review-audio-audit.json"
     write_new(audit_path, audit_report)
     audit_ref = ref(audit_path)

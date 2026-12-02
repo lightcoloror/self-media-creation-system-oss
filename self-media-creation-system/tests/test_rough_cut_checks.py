@@ -11,6 +11,7 @@ import unittest
 import uuid
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import rough_cut_checks as rcc
@@ -167,6 +168,56 @@ class TestPreReviewAudioAudit(unittest.TestCase):
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_separate_preparation_and_audit_reject_fixture_evidence(self) -> None:
+        timeline, _, _ = self._build_fixture()
+        output = self.tmp / "prepared"
+        with patch.object(rcc, "run_local_vkp", side_effect=AssertionError("unexpected model fallback")):
+            preparation = rcc.pre_review_audio_audit(timeline, output, prepare_audio_only=True)
+            self.assertEqual(preparation["status"], "awaiting_vkp_evidence")
+            self.assertFalse(preparation["media_export_authorized"])
+            self.assertEqual(rcc.ref(output / "postcut-concat-16k.wav"), preparation["concat_audio_wav"])
+            self.assertEqual(set(p.name for p in output.iterdir()), {
+                "postcut-concat-16k.wav", "postcut-timeline-fixed.json", "pre-review-audio-preparation.json",
+            })
+            evidence = self.tmp / "synthetic-run.json"
+            evidence.write_text(json.dumps({"synthetic_fixture_only": True}), encoding="utf-8")
+            review = self.tmp / "review"
+            with self.assertRaisesRegex(ValueError, "synthetic_vkp_evidence_prohibited"):
+                rcc.pre_review_audio_audit(
+                    timeline, review, preparation_path=preparation["preparation"], vkp_run_path=evidence,
+                )
+            self.assertFalse((review / "pre-review-audio-audit.json").exists())
+            self.assertEqual(rcc.ref(output / "postcut-concat-16k.wav"), preparation["concat_audio_wav"])
+
+    def test_prepared_audio_rejects_original_timeline_drift_before_reading_evidence(self) -> None:
+        timeline, _, _ = self._build_fixture()
+        preparation = rcc.pre_review_audio_audit(timeline, self.tmp / "prepared", prepare_audio_only=True)
+        with timeline.open("a", encoding="utf-8") as handle:
+            handle.write("\n")
+        output = self.tmp / "review"
+        with self.assertRaisesRegex(ValueError, "prepared_audio_timeline_changed"):
+            rcc.pre_review_audio_audit(
+                timeline, output, preparation_path=preparation["preparation"], vkp_run_path=self.tmp / "missing.json",
+            )
+        self.assertFalse(output.exists())
+
+    def test_prepared_audio_with_updated_digest_still_has_to_match_source_samples(self) -> None:
+        timeline, _, _ = self._build_fixture()
+        preparation = rcc.pre_review_audio_audit(timeline, self.tmp / "prepared", prepare_audio_only=True)
+        receipt = Path(preparation.pop("preparation"))
+        wav = Path(preparation["concat_audio_wav"]["path"])
+        with wav.open("r+b") as handle:
+            handle.seek(-1, 2)
+            sample_byte = handle.read(1)
+            handle.seek(-1, 2)
+            handle.write(bytes([sample_byte[0] ^ 1]))
+        preparation["concat_audio_wav"] = rcc.ref(wav)
+        receipt.write_text(json.dumps(preparation), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "prepared_audio_does_not_match_current_timeline"):
+            rcc.pre_review_audio_audit(
+                timeline, self.tmp / "review", preparation_path=receipt, vkp_run_path=self.tmp / "missing.json",
+            )
 
     @staticmethod
     def _write_tone_wav(path: Path, duration_s: float, active_spans: list[tuple[float, float]]) -> dict[str, str]:
