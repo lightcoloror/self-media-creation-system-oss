@@ -216,6 +216,7 @@ class VideoDeliveryTests(unittest.TestCase):
         relative=lambda ref: dict(path=Path(ref['path']).resolve().relative_to(common).as_posix(),expected_sha256=ref['sha256'])
         duration=self.m['timeline']['duration_seconds']
         layout=dict(schema_version='video-final-layout-safety.v1',layout_id='synthetic-final-layout',duration_seconds=duration,ai_disclosure=self.overlay_ai,
+            medical_disclosure=dict(decision='not_applicable', reason='Synthetic nonmedical teaching video.', text=''),
             candidate=relative(final),layout_evidence=relative(w.reference(evidence)),required_roles=['ai_label'],
             reserved_regions=v.renderer_module() and __import__('video_creation_pipeline.final_layout_safety',fromlist=['rounded_corner_regions']).rounded_corner_regions(),
             elements=[dict(element_id='synthetic-ai-label',role='ai_label',text='AI-assisted synthetic fixture',
@@ -503,6 +504,7 @@ class VideoDeliveryTests(unittest.TestCase):
         relative=lambda p:dict(path=p.resolve().relative_to(root).as_posix(),expected_sha256=w.digest(p))
         layout={'schema_version':'video-final-layout-safety.v1','layout_id':'synthetic-progress-delivery',
             'duration_seconds':3,'candidate':relative(self.final),'layout_evidence':relative(evidence),
+            'medical_disclosure': dict(decision='not_applicable', reason='Synthetic nonmedical progress overlay.', text=''),
             'required_roles':['subtitle','ai_label'],'elements':[dict(element_id='synthetic-subtitles',role='subtitle',
             start_seconds=0,end_seconds=3,critical_content=True,rect=dict(x=.1,y=.75,width=.8,height=.15)),
             dict(element_id='synthetic-ai-label',role='ai_label',text='AI-assisted',start_seconds=0,end_seconds=3,

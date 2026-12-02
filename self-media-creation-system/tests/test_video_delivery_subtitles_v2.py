@@ -367,6 +367,7 @@ class VideoDeliverySubtitlesV2Tests(unittest.TestCase):
             layout_id='v2-final-layout',
             duration_seconds=6.0,
             ai_disclosure=self.overlay_ai,
+            medical_disclosure=dict(decision='not_applicable', reason='Synthetic nonmedical subtitle test.', text=''),
             candidate=rel(final),
             layout_evidence=rel(w.reference(ev)),
             required_roles=req_roles,
