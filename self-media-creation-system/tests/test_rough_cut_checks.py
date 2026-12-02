@@ -229,7 +229,7 @@ class TestPreReviewAudioAudit(unittest.TestCase):
             (26.10, 32.20), # Seg 4: intentional_hot_out at 32.00 + force_review (closing macro boundary)
         ])
         identity_path = self.tmp / "identity.json"
-        identity_path.write_text(json.dumps({"topic": "synthetic-topic", "video_id": "vid-01"}), encoding="utf-8")
+        identity_path.write_text(json.dumps({"topic_title": "Synthetic topic", "video_title": "Synthetic video", "video_id": "vid-01"}), encoding="utf-8")
         script_path = self.tmp / "script.md"
         script_path.write_text("开场你好\n第二句正常\n第三句完整开头\n第四句短保留\n结尾再见\n", encoding="utf-8")
         timeline_path = self.tmp / "timeline.json"
@@ -361,7 +361,7 @@ class TestPreReviewAudioAudit(unittest.TestCase):
 
         self.assertEqual(len(captured_requests), 1)
         req = captured_requests[0]
-        self.assertEqual(req["project_identity"], {"topic": "synthetic-topic", "video_id": "vid-01"})
+        self.assertEqual(req["project_identity"], {"topic_title": "Synthetic topic", "video_title": "Synthetic video", "video_id": "vid-01"})
         by_id = {c["review_id"]: c for c in req["requests"]}
         self.assertEqual(set(by_id), {
             "pre-review-000-in",

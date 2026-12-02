@@ -18,7 +18,7 @@ POLICY = {
     "media_export_allowed": False,
     "production_requires_separate_explicit_user_request": True,
 }
-ROOT_FIELDS = {"schema_version", "scope", "requests", "presentation_requirements"}
+ROOT_FIELDS = {"schema_version", "scope", "requests", "presentation_requirements", "project_identity"}
 ROW_FIELDS = {
     "review_id", "source_path", "artifact_sha256", "workflow_stage", "review_lane",
     "playback_mode", "review_start_seconds", "review_end_seconds", "issue_start_seconds",
