@@ -14,6 +14,7 @@ from pathlib import Path
 
 import author_writing_context as author
 import author_expression_store as store
+from fact_card_conflicts import unresolved_conflicts
 
 CHECKS = {f"C{i:02}" for i in range(1, 10)}
 PRE = {"goal_audience", "materials", "facts", "author_expression", "angle", "promise", "production"}
@@ -620,6 +621,8 @@ def check_fact_card(fact_card_path, *, expected_sha256=None, content_id=None):
         fail("fact_card_schema_invalid", f"unsupported fact card schema: {schema!r}")
     if card.get("canonical_status") != "locked_for_draft":
         fail("fact_card_not_locked", f"canonical_status must be 'locked_for_draft', got {card.get('canonical_status')!r}")
+    if unresolved_conflicts(card.get("facts")):
+        fail("fact_card_unresolved_conflicts", "resolve active contradictions before drafting")
     if "human_confirmation" in card:
         confirm = card.get("human_confirmation")
         if isinstance(confirm, bool) or confirm is None:

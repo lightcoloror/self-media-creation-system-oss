@@ -26,6 +26,7 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 import runtime_paths
+from fact_card_conflicts import unresolved_conflicts
 
 PLAN_SCHEMA = ROOT / "schemas" / "plain-language-plan.v1.schema.json"
 REVIEW_SCHEMA = ROOT / "schemas" / "plain-language-review.v1.schema.json"
@@ -241,6 +242,8 @@ def validate_fact_card_lock(
     if card.get("gates", {}).get("fact") != "pass":
         raise PlainLanguageError("fact_gate_not_passed", "fact card gates.fact must equal pass")
     facts = card.get("facts") or []
+    if unresolved_conflicts(facts):
+        raise PlainLanguageError("fact_card_unresolved_conflicts", "resolve active contradictions before drafting")
     confirmed = {f["fact_id"]: f for f in facts if f.get("status") in (None, "confirmed")}
     unconfirmed = [f["fact_id"] for f in facts if f.get("status") not in (None, "confirmed", "excluded", "superseded")]
     if not confirmed:
@@ -275,11 +278,13 @@ def build_fact_confirmation_checklist(
     facts_to_confirm = []
     unknowns = []
     forbidden_claims = []
+    conflicts = []
     current_status = "missing"
     if isinstance(fact_card, dict):
         current_status = str(fact_card.get("canonical_status") or "draft")
         unknowns = list(fact_card.get("unknowns") or [])
         forbidden_claims = list(fact_card.get("forbidden_claims") or [])
+        conflicts = unresolved_conflicts(fact_card.get("facts"))
         for row in fact_card.get("facts") or []:
             facts_to_confirm.append(
                 {
@@ -291,7 +296,7 @@ def build_fact_confirmation_checklist(
                     "forbidden_paraphrases": row.get("forbidden_paraphrases", []),
                 }
             )
-    return {
+    checklist = {
         "schema_version": "fact-and-stance-confirmation-checklist.v1",
         "status": "awaiting_human_confirmation",
         "blocking_reason": error_reason or "Creator must confirm facts and core stance (canonical_status: locked_for_draft) before drafting.",
@@ -310,6 +315,9 @@ def build_fact_confirmation_checklist(
             "Do not write full draft prose or stamp canonical_status=locked_for_draft without explicit creator confirmation.",
         ],
     }
+    if conflicts:
+        checklist["contradictions_to_resolve"] = conflicts
+    return checklist
 
 
 def _clause_module():

@@ -69,6 +69,16 @@ observations 的 readthrough/final_media 为 null 或 `{kind:"observed", artifac
 
 机器能核对结构、摘要、原文锚点、引用、版本和记录链；不能认证人类身份，不能自动证明事实、论证、语气或传播效果。尚未记录进来的用户反馈也无法凭空检测。Agent 必须先追加实际收到的反馈再续办。
 
+### 起草前的事实冲突
+
+事实卡中仍采用的陈述如果带有 `ref_type: contradiction`、`usage_status: active` 的证据引用，程序按引用的 `ref_id` 把有关陈述及其来源列在人工确认清单的 `contradictions_to_resolve` 中。使用现有清单入口查看：
+
+```text
+python scripts/self_media_agent.py plain-language fact-checklist --content-id <内容 ID> --topic <选题> --audience <受众> --purpose <立场> --fact-card <事实卡>
+```
+
+两条起草前事实卡检查都会拒绝未处理的活跃冲突，即使事实卡已经标为 `locked_for_draft`。作者对照原始来源作出判断，并在事实卡记录处置及退役理由，再按原流程确认这一版。工具只列出已有记录，不选择哪条陈述成立。
+
 `check-draft` 未收到正式作者版本及编辑记录时返回 evidence_not_supplied，检查/确认状态为未知，完成资格为 false；不会把“未提供”说成“从未检查”，也不会写作者库。说明型项目视频可直接使用该入口和作者版本入口，不必伪装成保险案例。现有五个托管目标没有专属通用项目视频目标，本次不增加第六个目标；直接检查不能冒充该视频的托管全链完成。
 
 ## 2026-10-27：目的来源与阶段职责补充
