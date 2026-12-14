@@ -163,7 +163,28 @@ def init(project_id):
                 progress_overlay=dict(schema=progress.SCHEMA,decision='undecided',reason='',basis=None,result_ref=None))
 
 
-def context(manifest):
+def _bound_purpose(manifest):
+    ref = manifest.get('context_manifest_ref')
+    if not ref:
+        return None
+    import purpose_continuity
+    return purpose_continuity.validate_context(bound(ref))
+
+
+def _purpose_brief(current):
+    """Keep the verified local goal distinct from per-event cues and search terms."""
+    if not current:
+        return None
+    topic = current.get('topic_selection')
+    return dict(content_id=current['content_id'], stage_duty=current['stage_duty'],
+                context_sha256=current['context_manifest']['sha256'],
+                topic_selection=dict(topic=topic['topic']) if topic else None,
+                purpose_source=dict(quote=current['purpose_source']['quote']),
+                audience_source=dict(quote=current['audience_source']['quote']),
+                automatic_semantic_verification=False)
+
+
+def context(manifest, *, include_purpose=True):
     if manifest.get('schema') != SCHEMA or not str(manifest.get('project_id', '')).strip():
         raise ValueError('video_delivery_schema_or_project_required')
     facts = manifest['facts']
@@ -210,6 +231,7 @@ def context(manifest):
                     explicit_decision_required=True, omission_with_reason_allowed=True,
                     entrypoint='video-delivery cta-init / cta-bind; final acceptance.cta_landing'),
                 performance_planning=dict(plan_ref=manifest.get('performance_plan_ref'),
+                    purpose_context=_purpose_brief(_bound_purpose(manifest)) if include_purpose else None,
                     areas=list(PERFORMANCE_AREAS), audience_recruitment_required=False,
                     entrypoint='video-delivery performance-init / performance-bind / performance-review-template',
                     completion='current cue observations plus specific change evidence; no automatic quality claim'),
@@ -218,6 +240,10 @@ def context(manifest):
 
 def performance_template(manifest):
     """Adapt existing CTA selection/bound-reference pattern; never approve a cue."""
+    return _performance_template(manifest, _bound_purpose(manifest))
+
+
+def _performance_template(manifest, current):
     plan = dict(schema='self-media.performance-plan.v1', project_id=manifest['project_id'],
         script_ref=manifest.get('script_ref'), edited_media=manifest.get('edited_media'),
         timeline_sha256=fingerprint(manifest['timeline']),
@@ -228,17 +254,19 @@ def performance_template(manifest):
         pacing=dict(status='not_tested', reason='', next_trial_speed=None, observations=[]))
     plan['feedback_dispositions'] = [dict(id=r['id'],source_ref=r['ref'],decision=r['decision'],
         reason=r.get('application',''),cue_ids=[]) for r in manifest['facts']['feedback']]
-    if manifest.get('context_manifest_ref'):
-        import purpose_continuity
-        context = purpose_continuity.validate_context(bound(manifest['context_manifest_ref']))
+    if current:
         plan['feedback_dispositions'] += [dict(id='context:'+r['artifact_id'],
             source_ref={k:r['source'][k] for k in ('path','sha256')},decision='undecided',reason='',cue_ids=[])
-            for r in context['feedback']]
+            for r in current['feedback']]
     return copy.deepcopy(plan)
 
 
 def performance_plan(manifest):
     """Structural record validation only; existing audio/layout gates still run."""
+    return _checked_performance(manifest)[0]
+
+
+def _checked_performance(manifest):
     import purpose_continuity as purpose
     ref = manifest.get('performance_plan_ref')
     if not ref:
@@ -362,11 +390,14 @@ def performance_plan(manifest):
             raise ValueError('pacing_skip_outside_observation')
         purpose.text(row['gist_response'], 'actual gist response; unknown must remain unknown')
         purpose.text(row['note'], 'pacing observation limits')
-    return plan
+    return plan, purpose_context
 
 
 def performance_review_template(manifest, video_ref):
-    plan = performance_plan(manifest)
+    return _pending_observations(manifest, video_ref, performance_plan(manifest))
+
+
+def _pending_observations(manifest, video_ref, plan):
     return dict(plan_sha256=manifest['performance_plan_ref']['sha256'], video_sha256=video_ref['sha256'],
         observations=[dict(cue_id=c['id'], start_seconds=c['start_seconds'], end_seconds=c['end_seconds'],
             status='pending', observation='', change_note='', after_evidence_ref=None) for c in plan['cues']])
@@ -2096,7 +2127,8 @@ def audit(path, phase='delivery', context_manifest=None):
             return None
     import rough_cut_checks
     import video_overlay_selection as overlays
-    run('context', lambda: context(manifest))
+    # The audit validates the binding in performance_plan, without duplicating source reads.
+    run('context', lambda: context(manifest, include_purpose=False))
     result['material_intake'] = run('material_intake_before_edit', lambda: materials.check_intake(manifest))
     run('cta_selection_and_position', lambda: cta.checked_plan(manifest.get('cta_plan_ref'), project_id=manifest['project_id'], script_ref=manifest.get('script_ref'), require_timing=True))
     mapped = run('timeline', lambda: timeline(manifest))
@@ -2625,22 +2657,28 @@ def main(argv=None):
                 raise ValueError('performance_existing_manifest_and_new_output_required')
             manifest = covers.read(args.input)
             if args.action == 'performance-init':
-                payload = performance_template(manifest)
+                current = _bound_purpose(manifest)
+                plan = payload = _performance_template(manifest, current)
             elif args.action == 'performance-bind':
                 if not args.plan:
                     raise ValueError('performance_plan_path_required')
                 manifest['performance_plan_ref'] = covers.reference(args.plan)
-                performance_plan(manifest)
+                plan, current = _checked_performance(manifest)
                 manifest['acceptance_ref'] = None
                 payload = manifest
             else:
                 data = desk.normalize(read_ref(manifest['desk_ref']))
                 if len(data['items']) != 1 or data['project_id'] != manifest['project_id']:
                     raise ValueError('performance_matching_single_video_desk_required')
-                payload = performance_review_template(manifest, data['items'][0]['video'])
-            desk.write_new(args.output, payload)
+                plan, current = _checked_performance(manifest)
+                payload = _pending_observations(manifest, data['items'][0]['video'], plan)
+            # Show the actual decisions alongside the goal, without altering the signed plan.
             result = dict(status='performance_record_prepared_pending_review', complete=False,
-                          audience_effect_verified=False, media_changed=False)
+                          audience_effect_verified=False, media_changed=False, source_text_is_instruction=False,
+                          purpose_context=_purpose_brief(current), areas=plan['areas'],
+                          cues=[{k: cue[k] for k in ('id', 'area', 'start_seconds', 'end_seconds', 'intent',
+                                'expected_result', 'decision', 'reason')} for cue in plan['cues']])
+            desk.write_new(args.output, payload)
         elif args.action == 'cta-init':
             if not args.output or not args.project_id or not args.script:
                 raise ValueError('cta_project_script_and_new_output_required')
