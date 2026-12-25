@@ -26,3 +26,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ./cover.png
 让模型生成无字、无标识、带留白的画面，使用 1–3 张已授权且去除私密背景的关键参考。把中文标题留给本地排版。用同一母版派生四比例，保留主体、服装、道具和光线，再逐版调整字区和遮挡。
 
 文档记录 · 2026-12-16 17:59:01 · Codex（GPT-6.2 Sol）
+
+## 统一 7 能力路由入口（2026-12-25）
+
+如需跨 `text` / `vision` / `asr` / `ocr` / `tts` / `embedding` / `image_gen` 复用单一供应商 Key 或启用宿主 AI Agent 直替（`antigravity` / `codex` / `claude_code` / `cursor`），详见 [UNIVERSAL-CAPABILITY-ROUTING.md](UNIVERSAL-CAPABILITY-ROUTING.md)。
