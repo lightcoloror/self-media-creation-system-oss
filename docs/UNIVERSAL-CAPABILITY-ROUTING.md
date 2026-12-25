@@ -15,13 +15,16 @@ python self-media-creation-system/scripts/gateway_router_bridge.py status --host
   `strict_local`) and checks single-provider environment variables
   (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `DASHSCOPE_API_KEY`, `ARK_API_KEY`,
   `SILICONFLOW_API_KEY`, `MINIMAX_API_KEY`).
-- **Optional `model-provider-gateway` mode**: reuses provider keys stored once
+- **Optional [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) mode** (`ec75a103dd595b7e1584c2584a4b3067476bbf8f`, AGPL-3.0-only): reuses provider keys stored once
   in the OS keyring (`provider/<provider_id>`), supports `RC=11`
-  (`AWAITING_HOST_AGENT`) handoffs, and gates `online_api` calls with explicit
-  `authorized=True` and cost ceilings.
+  (`AWAITING_HOST_AGENT`) handoffs, local Web console (`model-provider-gateway ui`),
+  and gates `online_api` calls with explicit `authorized=True` and cost ceilings.
 
-## Privacy & Quality Redlines
+## Privacy & Quality Defaults
 
-- Raw `canonical-unmirrored` portraits are blocked before routing or upload.
-- Portrait background stripping and cover typography remain locked local.
+- Raw `canonical-unmirrored` portraits, portrait background stripping, cover
+  typography, and `privacy_tier="sensitive"` default to local. Pass
+  `allow_cloud_override=True` (with `strict_local=False`, plus `authorized=True`
+  and positive `max_cost_usd` for `online_api`) to explicitly opt in to cloud routing.
+- `strict_local=True` always forces local.
 - API keys are never echoed, logged, or persisted in JSON outputs.

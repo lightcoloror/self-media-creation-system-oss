@@ -184,8 +184,9 @@ def _override_mode_for_host(
     host_runtime: str | None,
     strict_local: bool,
     privacy_tier: str,
+    allow_cloud_override: bool = False,
 ) -> tuple[str | None, bool, bool]:
-    if strict_local or privacy_tier == "sensitive":
+    if strict_local or (privacy_tier == "sensitive" and not allow_cloud_override):
         return "local", True, False
     if not host_runtime:
         return None, False, True
@@ -205,13 +206,14 @@ def resolve_smcs_capability(
     host_runtime: str | None = None,
     strict_local: bool = False,
     privacy_tier: str = "public",
+    allow_cloud_override: bool = False,
     secret_store: Any | None = None,
 ) -> dict[str, Any]:
     """Resolve any of the 7 capabilities via MPG when installed, else standalone."""
     cap = str(capability or "").strip().lower()
     if cap not in _SMCS_CAPABILITIES:
         raise ValueError(f"unsupported SMCS capability: {capability}")
-    if strict_local or privacy_tier == "sensitive":
+    if strict_local or (privacy_tier == "sensitive" and not allow_cloud_override):
         return {
             "schema": SMCS_BRIDGE_SCHEMA,
             "capability": cap,
@@ -262,6 +264,7 @@ def resolve_smcs_capability(
         host_runtime=host_runtime,
         strict_local=strict_local,
         privacy_tier=privacy_tier,
+        allow_cloud_override=allow_cloud_override,
     )
     resolved_dir = Path(state_dir) if state_dir is not None else None
     r_store = router_mod.CapabilityRoutingStore(resolved_dir)
@@ -275,6 +278,7 @@ def resolve_smcs_capability(
         privacy_tier=privacy_tier,
         host_agent_available=host_available,
         strict_local=eff_strict,
+        allow_cloud_override=allow_cloud_override,
         override_mode=override_mode,
     )
     return {
@@ -316,6 +320,12 @@ def smcs_routing_status(
                 "portrait_background_strip": "locked_local",
                 "cover_typography": "locked_local",
             },
+            "default_local_policies": {
+                "portrait_background_strip": "default_local",
+                "cover_typography": "default_local",
+                "sensitive_privacy_tier": "default_local",
+                "cloud_override_opt_in": True,
+            },
             "provider_key_aliases": dict(SMCS_TO_MPG_PROVIDER),
         }
 
@@ -339,6 +349,12 @@ def smcs_routing_status(
             "portrait_background_strip": "locked_local",
             "cover_typography": "locked_local",
         },
+        "default_local_policies": {
+            "portrait_background_strip": "default_local",
+            "cover_typography": "default_local",
+            "sensitive_privacy_tier": "default_local",
+            "cloud_override_opt_in": True,
+        },
         "provider_key_aliases": dict(SMCS_TO_MPG_PROVIDER),
     }
 
@@ -353,6 +369,7 @@ def execute_smcs_cover_via_gateway(
     host_runtime: str | None = None,
     strict_local: bool = False,
     privacy_tier: str = "public",
+    allow_cloud_override: bool = False,
     authorized: bool = False,
     max_cost_usd: float = 0.0,
     transport: Any | None = None,
@@ -361,7 +378,7 @@ def execute_smcs_cover_via_gateway(
     request_id: str | None = None,
 ) -> dict[str, Any]:
     """Generate a cover master through MPG `image_gen` after privacy checks."""
-    if ref_paths:
+    if ref_paths and (strict_local or not allow_cloud_override):
         validate_privacy_refs(ref_paths, background_stripped_attested=background_stripped)
 
     router_mod = _shared("capability_router")
@@ -372,6 +389,7 @@ def execute_smcs_cover_via_gateway(
         host_runtime=host_runtime,
         strict_local=strict_local,
         privacy_tier=privacy_tier,
+        allow_cloud_override=allow_cloud_override,
     )
     out_p = Path(out_path).expanduser().resolve()
     out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -393,6 +411,7 @@ def execute_smcs_cover_via_gateway(
         privacy_tier=privacy_tier,
         host_agent_available=host_available,
         strict_local=eff_strict,
+        allow_cloud_override=allow_cloud_override,
         override_mode=override_mode,
         authorized=authorized,
         max_cost_usd=float(max_cost_usd) if max_cost_usd and max_cost_usd > 0 else 0.0,

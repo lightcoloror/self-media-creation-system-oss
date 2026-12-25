@@ -10,3 +10,7 @@ ai-research-workflow @ git+https://github.com/lightcoloror/ai-research-workflow-
 # Optional video route owners; installed/source identity is not execution consent.
 video-knowledge-pipeline @ git+https://github.com/lightcoloror/video-knowledge-pipeline-oss.git@219f1e7d9edbf520c8200a7c56a5051765dd4ff6
 video-creation-pipeline @ git+https://github.com/lightcoloror/mvp-video-pipeline-oss.git@214c049d15f0f3a41949d9bb23a0ec84a818fc67
+
+# Optional universal 7-capability router / Web console / OS keyring key-reuse gateway (AGPL-3.0-only).
+# Uncomment only when opting in beyond standalone env-var + host-preset routing.
+# model-provider-gateway @ git+https://github.com/lightcoloror/model-provider-gateway-oss.git@ec75a103dd595b7e1584c2584a4b3067476bbf8f

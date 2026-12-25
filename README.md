@@ -239,3 +239,13 @@ This addition does not claim browser acceptance or publication readiness.
 
 ### Legacy Browser Smoke Reference
 Reference documentation for the legacy cover PK layout verification script is located at [cover-design-browser-source.md](self-media-creation-system/docs/cover-design-browser-source.md). This documentation covers a legacy, source-only script. Browser runtimes, fixtures, and execution environments remain unverified; no runtime installation, account credentials, or actual publication readiness is provided or claimed.
+
+## Universal 7-capability routing
+
+See [docs/UNIVERSAL-CAPABILITY-ROUTING.md](docs/UNIVERSAL-CAPABILITY-ROUTING.md).
+Works standalone with host-agent presets and env vars, or optionally with
+[`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss)
+(`ec75a103dd595b7e1584c2584a4b3067476bbf8f`, AGPL-3.0-only) for the 23-provider
+Web console and single-key OS keyring reuse. Sensitive inputs default to local
+and accept explicit `allow_cloud_override=True` opt-in (`strict_local=True`
+always forces local).

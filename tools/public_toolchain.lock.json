@@ -65,6 +65,18 @@
       "commit": "fab239085724458c2a6b9452d0a1ba4f4012593e",
       "source_status": "published-public-source",
       "commands": {}
+    },
+    "model-provider-gateway": {
+      "directory": "model-provider-gateway",
+      "discovery": "README.md",
+      "repository": "https://github.com/lightcoloror/model-provider-gateway-oss",
+      "commit": "ec75a103dd595b7e1584c2584a4b3067476bbf8f",
+      "source_status": "published-public-source-native-runtime-and-per-use-approval-remain-separate",
+      "commands": {
+        "doctor": "model-provider-gateway doctor",
+        "router_status": "model-provider-gateway router status",
+        "ui": "model-provider-gateway ui"
+      }
     }
   }
 }

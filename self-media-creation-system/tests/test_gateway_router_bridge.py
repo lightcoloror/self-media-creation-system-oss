@@ -44,7 +44,25 @@ def test_standalone_routing_env_and_privacy_redlines(tmp_path: Path, monkeypatch
     status = bridge.smcs_routing_status(host_runtime="antigravity")
     assert status["locked_local_redlines"]["portrait_background_strip"] == "locked_local"
     assert status["locked_local_redlines"]["cover_typography"] == "locked_local"
+    assert status["default_local_policies"]["cloud_override_opt_in"] is True
     assert "synthetic-dash-secret-never-print" not in json.dumps(status)
+
+    sens_override = bridge.resolve_smcs_capability(
+        "image_gen",
+        host_runtime="antigravity",
+        privacy_tier="sensitive",
+        allow_cloud_override=True,
+    )
+    assert sens_override["mode"] == "host_agent"
+
+    strict_wins = bridge.resolve_smcs_capability(
+        "image_gen",
+        host_runtime="antigravity",
+        privacy_tier="sensitive",
+        strict_local=True,
+        allow_cloud_override=True,
+    )
+    assert strict_wins["mode"] == "local"
 
     raw_portrait = tmp_path / "canonical-unmirrored" / "portrait.png"
     raw_portrait.parent.mkdir(parents=True)

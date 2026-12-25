@@ -8,12 +8,12 @@
 
 1. **熟悉命令行 / Python、日常用 Coding Agent 辅助创作的人**（如搭配 Codex、Claude Code、Cursor 等）：可由 Agent 直接驱动 CLI，串联选题约束、证据绑定、口吻/合规校验与图文排版，无需从零搭框架。
 2. **高合规 / 重证据垂类创作者或技术负责人**（如保险、医疗健康、财税、法律科普）：可直接复用“未核验事实拦截”“隐私脱敏校验”“`manual-only` 人工发布红线”及“发布后 48h/7d 复盘闭环”。
-3. **熟悉 FFmpeg 与云端模型 Key 配置的视频创作者 / 开发者**：借助 `model-provider-gateway`（LiteLLM 路由与同意门控）及 `video-knowledge-pipeline` 云端路线，可跑通视频转录切片、结构化拆解与受控成片导出。
+3. **熟悉 FFmpeg 与云端模型 Key 配置的视频创作者 / 开发者**：借助 [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss)（23 家供应商、同一供应商单 Key 跨能力复用、宿主 Agent 优先 `RC=11` 交接与 `/api/v2/*` 本地控制台）及 `video-knowledge-pipeline` 云端路线，可跑通视频转录切片、结构化拆解与受控成片导出。
 
 ### 1.2 建议等在线 API 封装 / 图形化接入更完善再试的人群
 
-1. **纯非技术背景、期待“装好即用桌面软件 / 填一个 Key 点按钮就出片”的普通创作者**：当前以 CLI 与本地 JSON/Schema 契约为主，尚无面向大众的一键图形安装向导。
-2. **不用 Coding Agent、且不愿手动配置模型 Key / Profile / 同意门控的用户**：公开版遵循 fail-closed 原则，默认**不内置任何在线 API Key、不预绑定厂商账号、不自动发起联网推理**；虽然底层已提供 `model-provider-gateway`（支持 LiteLLM 路由、系统 `keyring` 与执行同意记录）和 VKP `[online]` 可选扩展，但面向普通用户的“开箱即用一键云端接入”仍在完善中。
+1. **纯非技术背景、期待“装好即用桌面软件 / 填一个 Key 点按钮就出片”的普通创作者**：主工作流以 CLI 与本地 JSON/Schema 契约为主；可选安装的 [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) 已提供本地回环 Web 控制台（`model-provider-gateway ui`）与 20 家 `api_key_only` + 3 家最小字段云平台接入，但整体仍面向熟悉 Python 的创作者/开发者。
+2. **不愿配置任何 Key / 宿主预设的用户**：公开版遵循 fail-closed 原则，默认**不内置任何在线 API Key、不预绑定厂商账号、不自动发起联网推理**；`privacy_tier="sensitive"` 默认走本地，仅在显式传入 `allow_cloud_override=True`（且非 `strict_local`，`online_api` 另需 `authorized=True` 与费用上限）时才允许走云端。
 3. **期待“全自动爬取 -> 全自动剪辑 -> 全自动登录发号”无人值守流量的用户**：本系统明确坚持人工事实核对与 `manual-only` 发布边界，不会绕过平台规则自动发号。
 
 ### 1.3 电脑空间与 CPU / 内存 / GPU 配置参考
@@ -121,14 +121,14 @@ cd ..
 | --- | --- | --- | --- | --- |
 | 总控与自媒体规则引擎 | [`self-media-creation-system-oss`](https://github.com/lightcoloror/self-media-creation-system-oss) | `v0.1.8` | `main`（本指南所属发布） | 入口调度、选题/口吻/合规/交付门禁与工作区粘合 |
 | 图文排版与视觉规范 | [`content-visual-studio-oss`](https://github.com/lightcoloror/content-visual-studio-oss) | `v0.1.11` | `dec8e0572f39a688a3cff28cd3aaf017ec51635c` | 图文/长文章卡片、视觉检查与候选交付适配 |
-| 视频知识抽提与切分 | [`video-knowledge-pipeline-oss`](https://github.com/lightcoloror/video-knowledge-pipeline-oss) | `v0.1.5` | `219f1e7d9edbf520c8200a7c56a5051765dd4ff6` | 视频转录、知识点拆解与审计；前端需另行 `npm install && node build.mjs` |
-| 粗剪与渲染执行出口 | [`mvp-video-pipeline-oss`](https://github.com/lightcoloror/mvp-video-pipeline-oss) | `v0.8.2` | `214c049d15f0f3a41949d9bb23a0ec84a818fc67` | 唯一受控 FFmpeg 执行出口与成片清单核验 |
+| 视频知识抽提与切分 | [`video-knowledge-pipeline-oss`](https://github.com/lightcoloror/video-knowledge-pipeline-oss) | `v0.1.5` | `219f1e7d9edbf520c8200a7c56a5051765dd4ff6`（通用路由最新见 `main`） | 视频转录、知识点拆解与审计；前端需另行 `npm install && node build.mjs` |
+| 粗剪与渲染执行出口 | [`mvp-video-pipeline-oss`](https://github.com/lightcoloror/mvp-video-pipeline-oss) | `v0.8.2` | `214c049d15f0f3a41949d9bb23a0ec84a818fc67`（通用路由最新见 `main`） | 唯一受控 FFmpeg 执行出口与成片清单核验 |
 | 问题研究编排入口 | [`question-research-poc-oss`](https://github.com/lightcoloror/question-research-poc-oss) | `v0.1.3` | `0e0f8e4c819c59ec43ffb88e9db61c36245f87a8` | 研究问题规划、证据缺口与结构化结论桥接 |
 | 产物生命周期状态机 | [`artifact-lifecycle-core-oss`](https://github.com/lightcoloror/artifact-lifecycle-core-oss) | `v0.2.0` | `fab239085724458c2a6b9452d0a1ba4f4012593e` | 候选/审核/定稿产物哈希锁定与磁盘清理门禁 |
 | 多源检索与事实核查 | [`ai-research-workflow-oss`](https://github.com/lightcoloror/ai-research-workflow-oss) | `v0.1.2` | `6bd7a19eb02e9b3191d4fb96dc62c0bd60f589eb` | 多来源检索与原子事实核验引擎 |
 | 合规网页抓取与归档 | [`web-content-fetcher-oss`](https://github.com/lightcoloror/web-content-fetcher-oss) | `v0.1.2` | `99d63462ebe9b3e2dfb9f36f121a3f6cfc970e1a` | 公开网页正文抽取与证据快照归档（`wcf` CLI） |
 | 媒体下载调度层 | [`video-download-orchestrator-oss`](https://github.com/lightcoloror/video-download-orchestrator-oss) | `v0.1.1` | `49242404f8a0c4d2950015b8e8ab85218ea259b0` | 独立授权媒体下载与任务状态编排（按需单独安装） |
-| 模型供应统一网关 | [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) | `v0.3.1` | `bdbae4edf28f599c951d2e6f755d390961ddc134` | 统一大模型调用路由、配额与同意门控（按需配置密钥） |
+| 模型供应统一网关 | [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) | `v0.3.2`（通用 7 能力路由） | `ec75a103dd595b7e1584c2584a4b3067476bbf8f` | 统一 7 能力宿主优先路由、`RC=11` 交接、23 家单 Key/最少字段配置与 Web 控制台（按需可选安装） |
 | 本地协作与规则治理 | [`codex-local-governance-oss`](https://github.com/lightcoloror/codex-local-governance-oss) | `v0.1.1` | `ba0bca6632979a35881583d531f4637593e2e66c` | 本地跨任务规则与门禁校验工具参考（按需查阅） |
 
 ## 6. 人工把关与隐私红线
