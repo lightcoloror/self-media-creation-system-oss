@@ -95,6 +95,17 @@ def main(
         except (OSError, subprocess.CalledProcessError):
             print("Package installation failed. See pip output above.", file=sys.stderr)
             return 1
+        registry = ROOT / "tool-registry.json"
+        if not registry.exists():
+            try:
+                runner([sys.executable, "-B", str(ROOT / "tools" / "public_toolchain.py"), "init"], check=True)
+            except (OSError, subprocess.CalledProcessError):
+                # Another bootstrap may have created the registry since the existence check.
+                if not registry.is_file():
+                    print("Could not initialize the local tool registry.", file=sys.stderr)
+                    return 1
+    elif not (ROOT / "tool-registry.json").is_file():
+        print("Local tool registry is missing; run bootstrap without --check-only to initialize it.")
 
     try:
         bridge = status()

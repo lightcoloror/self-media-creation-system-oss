@@ -38,7 +38,8 @@ identity, author confirmation and separately configured channel portfolio.
    Python 3.11+ virtual environment with `python -m venv .venv` and activate it.
    Use Python 3.12+ for the video owners that require it.
 2. Run `python scripts/bootstrap_oss.py --skip-optional-local-models`. Add
-   `--check-only` for a read-only preflight. The bootstrap prints the shell
+   `--check-only` for a read-only preflight. Bootstrap initializes the local
+   routing registry if needed and prints the shell
    command to set `SMCS_SKIP_OPTIONAL_LOCAL_MODELS=1` for subsequent commands.
    Add `--install-mpg` to opt in to the locked gateway package, then run
    `model-provider-gateway ui` to open the local Web console and onboard a provider.

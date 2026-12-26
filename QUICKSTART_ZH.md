@@ -5,7 +5,7 @@
 ## 通用宿主 AI Agent 3 步零本地大模型上手卡
 
 1. 在 WorkBuddy、Cursor、Claude Code 或 Codex 中打开本仓库。使用 Python 3.11+ 执行 `python -m venv .venv` 并激活虚拟环境。需要视频 Owner 时按其要求使用 Python 3.12+。
-2. 执行 `python scripts/bootstrap_oss.py --skip-optional-local-models` 安装基础依赖并检查路由。加 `--check-only` 可只读检查。按输出设置 `SMCS_SKIP_OPTIONAL_LOCAL_MODELS=1`，后续命令会跳过可选抠图模型。需要网关时加 `--install-mpg`，随后执行 `model-provider-gateway ui` 打开本地 Web 控制台配置供应商。
+2. 执行 `python scripts/bootstrap_oss.py --skip-optional-local-models` 安装基础依赖，初始化缺失的本地工具注册表，并检查路由。加 `--check-only` 可只读检查。按输出设置 `SMCS_SKIP_OPTIONAL_LOCAL_MODELS=1`，后续命令会跳过可选抠图模型。需要网关时加 `--install-mpg`，随后执行 `model-provider-gateway ui` 打开本地 Web 控制台配置供应商。
 3. 让 Agent 读取 `AGENTS.md`，通过 `python -B self-media-creation-system/scripts/self_media_agent.py capabilities` 查看入口，再带当前交付目标启动对应流程。遇到 `RC=11` 时用当前宿主可用能力接手。WorkBuddy 同样可驱动 CLI，路由选用现有预设，宿主缺少的能力按需绑定已配置的服务。
 
 ### 零本地模型功能与按需本地组件
