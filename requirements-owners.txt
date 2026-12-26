@@ -13,4 +13,4 @@ video-creation-pipeline @ git+https://github.com/lightcoloror/mvp-video-pipeline
 
 # Optional universal 7-capability router / Web console / OS keyring key-reuse gateway (AGPL-3.0-only).
 # Uncomment only when opting in beyond standalone env-var + host-preset routing.
-# model-provider-gateway @ git+https://github.com/lightcoloror/model-provider-gateway-oss.git@ec75a103dd595b7e1584c2584a4b3067476bbf8f
+# model-provider-gateway @ git+https://github.com/lightcoloror/model-provider-gateway-oss.git@70ca30dddf00f7dcbdf2103a27457f55d117e643

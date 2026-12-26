@@ -15,7 +15,7 @@ python self-media-creation-system/scripts/gateway_router_bridge.py status --host
   `strict_local`) and checks single-provider environment variables
   (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `DASHSCOPE_API_KEY`, `ARK_API_KEY`,
   `SILICONFLOW_API_KEY`, `MINIMAX_API_KEY`).
-- **Optional [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) mode** (`ec75a103dd595b7e1584c2584a4b3067476bbf8f`, AGPL-3.0-only): reuses provider keys stored once
+- **Optional [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) mode** (`70ca30dddf00f7dcbdf2103a27457f55d117e643`, AGPL-3.0-only): reuses provider keys stored once
   in the OS keyring (`provider/<provider_id>`), supports `RC=11`
   (`AWAITING_HOST_AGENT`) handoffs, local Web console (`model-provider-gateway ui`),
   and gates `online_api` calls with explicit `authorized=True` and cost ceilings.

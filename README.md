@@ -32,6 +32,38 @@ Legacy account/brand IDs in contracts are symbolic compatibility names, not
 account identifiers or permission to impersonate an author. Use your own evidence,
 identity, author confirmation and separately configured channel portfolio.
 
+## Three steps with a host AI agent and zero local model weights
+
+1. Open this repository in WorkBuddy, Cursor, Claude Code, or Codex. Create a
+   Python 3.11+ virtual environment with `python -m venv .venv` and activate it.
+   Use Python 3.12+ for the video owners that require it.
+2. Run `python scripts/bootstrap_oss.py --skip-optional-local-models`. Add
+   `--check-only` for a read-only preflight. The bootstrap prints the shell
+   command to set `SMCS_SKIP_OPTIONAL_LOCAL_MODELS=1` for subsequent commands.
+   Add `--install-mpg` to opt in to the locked gateway package, then run
+   `model-provider-gateway ui` to open the local Web console and onboard a provider.
+3. Ask your agent to read `AGENTS.md` and start from your actual deliverable via
+   `python -B self-media-creation-system/scripts/self_media_agent.py`. For a first
+   run, append `capabilities` or try the synthetic `resolve` example below.
+   For an `RC=11` handoff, use the current host agent's available capabilities.
+   WorkBuddy can drive the same CLI as a host. Use an available route preset and
+   bind a configured provider for capabilities the host cannot supply.
+
+### Zero-local-model features and optional local components
+
+| Route | What to install or configure |
+| --- | --- |
+| Topic selection, fact confirmation, draft/review contracts, local layout and manual publication desk | Core Python requirements and your host agent for editorial work. |
+| Text, vision, OCR, image generation, ASR, TTS and embeddings | Use supported host capabilities or a configured online provider with the applicable approval. |
+| Local media operations and cover layout | FFmpeg/FFprobe for video delivery. Classical cover matting uses NumPy/OpenCV, and layout uses local fonts. These components require zero model weights. |
+| Neural matting and strict local inference | Add BiRefNet ONNX weights and runtime, RVM checkpoint and PyTorch, or the local ASR/OCR/TTS/embedding/model runtime required by the selected owner. |
+
+The environment switch skips neural matting. BiRefNet returns a `skipped` receipt
+without writing a cutout. Cover depth fusion records the skipped neural backend
+and uses its classical studio matte. Review the result before using it as an
+approved background-stripped reference. Sensitive routes continue to follow
+their local privacy policy and explicit cloud opt-in.
+
 ## Configure an isolated local workspace
 
 Use an existing Python 3.12+ interpreter and an independent virtual environment.
@@ -245,7 +277,7 @@ Reference documentation for the legacy cover PK layout verification script is lo
 See [docs/UNIVERSAL-CAPABILITY-ROUTING.md](docs/UNIVERSAL-CAPABILITY-ROUTING.md).
 Works standalone with host-agent presets and env vars, or optionally with
 [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss)
-(`ec75a103dd595b7e1584c2584a4b3067476bbf8f`, AGPL-3.0-only) for the 23-provider
+(`70ca30dddf00f7dcbdf2103a27457f55d117e643`, AGPL-3.0-only) for the 23-provider
 Web console and single-key OS keyring reuse. Sensitive inputs default to local
 and accept explicit `allow_cloud_override=True` opt-in (`strict_local=True`
 always forces local).

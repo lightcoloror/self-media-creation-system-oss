@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 try:
     import numpy as np
@@ -35,6 +36,28 @@ def _synthetic_portrait_rgb(w: int = 320, h: int = 400) -> Image.Image:
 
 
 class BiRefNetMattingTests(unittest.TestCase):
+    def test_optional_matting_skip_leaves_existing_output_alone(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, output = root / "input.png", root / "existing.png"
+            _synthetic_portrait_rgb().save(source)
+            output.write_bytes(b"existing")
+            receipt = run_matting(
+                source, output, model_path=root / "missing.onnx", optional_local_fallback=True,
+            )
+            self.assertEqual(receipt["status"], "skipped")
+            self.assertEqual(receipt["reason"], "missing_weights")
+
+            weights = root / "unused.onnx"
+            weights.touch()
+            with patch.dict("os.environ", {"SMCS_SKIP_OPTIONAL_LOCAL_MODELS": "1"}):
+                with patch("birefnet_matting.get_available_providers") as providers:
+                    receipt = run_matting(source, output, model_path=weights)
+            providers.assert_not_called()
+            self.assertEqual(receipt["reason"], "disabled_by_environment")
+            self.assertIsNone(receipt["output_image"])
+            self.assertEqual(output.read_bytes(), b"existing")
+
     def test_sigmoid_and_preprocess_shapes(self):
         vals = sigmoid(np.array([-10.0, 0.0, 10.0], dtype=np.float32))
         self.assertAlmostEqual(float(vals[1]), 0.5, places=6)

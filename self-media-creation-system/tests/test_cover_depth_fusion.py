@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import cv2
@@ -9,13 +10,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import cover_depth_fusion as cdf
-import cover_design as d
-import cover_workbench as w
+import cover_depth_fusion as cdf  # noqa: E402
+import cover_design as d  # noqa: E402
+import cover_workbench as w  # noqa: E402
 
 w.pipeline_import(w.DEFAULT_PIPE)
-from video_creation_pipeline.cover_layers import validate_cover_layers
-from video_creation_pipeline.errors import ContractError
+from video_creation_pipeline.cover_layers import validate_cover_layers  # noqa: E402
+from video_creation_pipeline.errors import ContractError  # noqa: E402
 
 
 def _synthetic_studio_plate(width: int = 900, height: int = 1200) -> np.ndarray:
@@ -96,6 +97,17 @@ class CoverDepthFusionTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             cdf.extract_foreground_alpha(plate, backend="birefnet_onnx", model_path=self.root / "missing.onnx")
 
+    def test_skip_switch_uses_studio_matte_even_with_weights(self):
+        plate = _synthetic_studio_plate(300, 400)
+        weights = self.root / "unused.onnx"
+        weights.touch()
+        with patch.dict("os.environ", {"SMCS_SKIP_OPTIONAL_LOCAL_MODELS": "1"}):
+            with patch.object(cdf, "extract_alpha_birefnet_onnx") as inference:
+                alpha, backend = cdf.extract_foreground_alpha(plate, "birefnet_onnx", weights)
+        inference.assert_not_called()
+        self.assertEqual(backend, "studio_cyclorama_lab")
+        self.assertEqual(alpha.shape, plate.shape[:2])
+
     def test_render_four_ratios_from_single_master_with_receipts(self):
         plate_path = self.root / "master.png"
         cdf.save_png(plate_path, _synthetic_studio_plate())
@@ -110,10 +122,14 @@ class CoverDepthFusionTests(unittest.TestCase):
                 top_lines=["降低启动阻力", "踢飞剪辑杂务"],
                 cta_main="开源直接拿走",
                 cta_sub="不搞一键爆款 · 全流程实测",
-                matting_backend="studio_cyclorama_lab",
+                matting_backend="birefnet_onnx" if ratio == "3:4" else "studio_cyclorama_lab",
+                matting_model_path=self.root / "missing.onnx",
                 max_glyph_occlusion_ratio=0.22,
             )
             self.assertTrue(out_png.is_file())
+            self.assertEqual(rec["matting_backend"], "studio_cyclorama_lab")
+            if ratio == "3:4":
+                self.assertEqual(rec["optional_local_model"], {"status": "skipped", "reason": "missing_weights"})
             self.assertTrue(Path(rec["mobile_200px_thumb"]).is_file())
             self.assertTrue(rec["occlusion_audit"]["passed"], f"Ratio {ratio} failed: {rec['occlusion_audit']}")
             self.assertEqual(rec["dimensions"], list(cdf.RATIO_DIMS[ratio]))

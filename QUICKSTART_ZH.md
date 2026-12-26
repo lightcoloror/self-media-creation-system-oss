@@ -2,6 +2,23 @@
 
 本指南帮助你从空白目录冷启动部署并验证由 11 个公开仓库组成的离线自媒体创作工作流。主控工作区为 `self-media-creation-system-oss`；其余仓库通过 `requirements-owners.txt` 固定提交安装，或按 `tools/public_toolchain.lock.json` 检出到对应子目录。
 
+## 通用宿主 AI Agent 3 步零本地大模型上手卡
+
+1. 在 WorkBuddy、Cursor、Claude Code 或 Codex 中打开本仓库。使用 Python 3.11+ 执行 `python -m venv .venv` 并激活虚拟环境。需要视频 Owner 时按其要求使用 Python 3.12+。
+2. 执行 `python scripts/bootstrap_oss.py --skip-optional-local-models` 安装基础依赖并检查路由。加 `--check-only` 可只读检查。按输出设置 `SMCS_SKIP_OPTIONAL_LOCAL_MODELS=1`，后续命令会跳过可选抠图模型。需要网关时加 `--install-mpg`，随后执行 `model-provider-gateway ui` 打开本地 Web 控制台配置供应商。
+3. 让 Agent 读取 `AGENTS.md`，通过 `python -B self-media-creation-system/scripts/self_media_agent.py capabilities` 查看入口，再带当前交付目标启动对应流程。遇到 `RC=11` 时用当前宿主可用能力接手。WorkBuddy 同样可驱动 CLI，路由选用现有预设，宿主缺少的能力按需绑定已配置的服务。
+
+### 零本地模型功能与按需本地组件
+
+| 使用场景 | 所需组件 |
+| --- | --- |
+| 选题、事实确认、写稿和审稿契约、排版、人工发布台 | 基础 Python 依赖，写作与审稿按需用宿主 Agent |
+| 文本、看图、OCR、生图、语音识别和合成、向量 | 走宿主支持的能力或经本次授权的在线 API |
+| 本地成片、传统蒙版和封面排版 | 成片用 FFmpeg/FFprobe，传统蒙版用 NumPy/OpenCV，封面用本地字体，均无需模型权重 |
+| 神经抠图与严格本地推理 | 按需配置 BiRefNet ONNX 权重和运行时、RVM 权重与 PyTorch，或所选 Owner 要求的本地 ASR/OCR/TTS 等运行时与权重 |
+
+跳过本地抠图模型时，独立 BiRefNet 返回 `skipped` 且不生成抠图文件。封面景深融合改用传统工作室蒙版，并在回执记录跳过原因。上传人像前仍需复核去背景结果。敏感素材沿用本地隐私策略和云端显式授权。
+
 ## 1. 适用人群、在线 API 现状与硬件要求
 
 ### 1.1 现在适合试一试的人群
@@ -128,7 +145,7 @@ cd ..
 | 多源检索与事实核查 | [`ai-research-workflow-oss`](https://github.com/lightcoloror/ai-research-workflow-oss) | `v0.1.2` | `6bd7a19eb02e9b3191d4fb96dc62c0bd60f589eb` | 多来源检索与原子事实核验引擎 |
 | 合规网页抓取与归档 | [`web-content-fetcher-oss`](https://github.com/lightcoloror/web-content-fetcher-oss) | `v0.1.2` | `99d63462ebe9b3e2dfb9f36f121a3f6cfc970e1a` | 公开网页正文抽取与证据快照归档（`wcf` CLI） |
 | 媒体下载调度层 | [`video-download-orchestrator-oss`](https://github.com/lightcoloror/video-download-orchestrator-oss) | `v0.1.1` | `49242404f8a0c4d2950015b8e8ab85218ea259b0` | 独立授权媒体下载与任务状态编排（按需单独安装） |
-| 模型供应统一网关 | [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) | `v0.3.2`（通用 7 能力路由） | `ec75a103dd595b7e1584c2584a4b3067476bbf8f` | 统一 7 能力宿主优先路由、`RC=11` 交接、23 家单 Key/最少字段配置与 Web 控制台（按需可选安装） |
+| 模型供应统一网关 | [`model-provider-gateway-oss`](https://github.com/lightcoloror/model-provider-gateway-oss) | 通用 7 能力路由 | `70ca30dddf00f7dcbdf2103a27457f55d117e643` | 统一 7 能力宿主优先路由、`RC=11` 交接、23 家单 Key/最少字段配置与 Web 控制台（按需可选安装） |
 | 本地协作与规则治理 | [`codex-local-governance-oss`](https://github.com/lightcoloror/codex-local-governance-oss) | `v0.1.1` | `ba0bca6632979a35881583d531f4637593e2e66c` | 本地跨任务规则与门禁校验工具参考（按需查阅） |
 
 ## 6. 人工把关与隐私红线

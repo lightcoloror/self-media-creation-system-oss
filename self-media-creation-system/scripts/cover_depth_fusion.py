@@ -26,6 +26,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from birefnet_matting import skip_optional_local_models
+
 _SYS_ROOT = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or ""
 DEFAULT_FONT_BOLD = os.environ.get(
     "COVER_DEPTH_FUSION_FONT",
@@ -198,8 +200,56 @@ def extract_foreground_alpha(
     bgr: np.ndarray,
     backend: str = "auto",
     model_path: str | Path | None = None,
+    *,
+    optional_local_fallback: bool = False,
 ) -> tuple[np.ndarray, str]:
     """Return (alpha_float32_0_1, resolved_backend_name) with zero silent downloads."""
+    alpha, resolved, _ = _extract_cover_matte(bgr, backend, model_path, optional_local_fallback)
+    return alpha, resolved
+
+
+def _extract_cover_matte(
+    bgr: np.ndarray,
+    backend: str,
+    model_path: str | Path | None,
+    optional_local_fallback: bool,
+) -> tuple[np.ndarray, str, str | None]:
+    studio = "studio_cyclorama_lab"
+    neural_backends = {"auto", "birefnet_onnx", "rvm_offline", "hybrid_rvm_studio"}
+    if backend == studio or backend in neural_backends and skip_optional_local_models():
+        reason = None if backend == studio else "disabled_by_environment"
+        return extract_alpha_studio_cyclorama(bgr), studio, reason
+
+    env_path = os.environ.get("BIREFNET_ONNX_PATH")
+    birefnet_path = model_path or env_path
+    birefnet_available = bool(birefnet_path and Path(birefnet_path).is_file())
+    rvm_available = DEFAULT_RVM_CKPT.is_file() and (
+        (DEFAULT_RVM_ROOT / "RobustVideoMatting").is_dir()
+        or (DEFAULT_RVM_CKPT.parent / "RobustVideoMatting").is_dir()
+    )
+    if optional_local_fallback:
+        if backend == "birefnet_onnx" and not birefnet_available:
+            return extract_alpha_studio_cyclorama(bgr), studio, "missing_weights"
+        if backend in {"rvm_offline", "hybrid_rvm_studio"} and not rvm_available:
+            return extract_alpha_studio_cyclorama(bgr), studio, "missing_weights"
+
+    try:
+        alpha, resolved = _extract_selected_alpha(bgr, backend, model_path)
+    except ImportError:
+        if not optional_local_fallback:
+            raise
+        return extract_alpha_studio_cyclorama(bgr), studio, "missing_runtime"
+    if resolved == studio:
+        reason = "rvm_unavailable" if rvm_available else "missing_weights"
+        return alpha, resolved, reason
+    return alpha, resolved, None
+
+
+def _extract_selected_alpha(
+    bgr: np.ndarray,
+    backend: str,
+    model_path: str | Path | None,
+) -> tuple[np.ndarray, str]:
     env_birefnet = os.environ.get("BIREFNET_ONNX_PATH")
     birefnet_path = Path(model_path) if model_path else (Path(env_birefnet) if env_birefnet else None)
 
@@ -418,6 +468,8 @@ def render_magazine_depth_cover(
     crop_top_widescreen: float = 0.22,
     crop_bot_widescreen: float = 0.97,
     max_reflow_steps: int = 6,
+    *,
+    optional_local_fallback: bool = True,
 ) -> dict[str, Any]:
     """Compose a magazine-depth fused cover with deterministic occlusion auto-reflow and QA receipt."""
     master_bgr = load_bgr(master_path)
@@ -438,6 +490,7 @@ def render_magazine_depth_cover(
     plate = None
     alpha_fg = None
     resolved_backend = ""
+    matting_skip_reason = None
     occ_report: dict[str, Any] = {}
     y_positions: list[int] = []
 
@@ -450,7 +503,9 @@ def render_magazine_depth_cover(
             crop_top_widescreen=crop_top_widescreen,
             crop_bot_widescreen=crop_bot_widescreen,
         )
-        alpha_fg, resolved_backend = extract_foreground_alpha(plate, backend=matting_backend, model_path=matting_model_path)
+        alpha_fg, resolved_backend, matting_skip_reason = _extract_cover_matte(
+            plate, matting_backend, matting_model_path, optional_local_fallback,
+        )
 
         f_tag = ImageFont.truetype(font_path, 36 if portrait else 40)
         dummy = ImageDraw.Draw(Image.new("RGBA", (w, h), (0, 0, 0, 0)))
@@ -556,7 +611,7 @@ def render_magazine_depth_cover(
     subject_area_ratio = float(np.count_nonzero(alpha_fg >= 0.35) / alpha_fg.size)
     headline_width_ratio = float(max_line_w / w)
 
-    return {
+    receipt = {
         "schema": "self-media.cover-depth-fusion-receipt.v1",
         "master_path": str(master_path),
         "master_sha256": sha256_file(master_path),
@@ -586,6 +641,9 @@ def render_magazine_depth_cover(
             "human_visual_review_required": True,
         },
     }
+    if matting_skip_reason is not None:
+        receipt["optional_local_model"] = {"status": "skipped", "reason": matting_skip_reason}
+    return receipt
 
 
 def main() -> None:

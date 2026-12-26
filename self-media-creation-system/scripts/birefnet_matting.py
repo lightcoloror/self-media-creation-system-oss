@@ -6,7 +6,7 @@
 1. 高精度人像/主体轮廓提取 (远优于传统 U2Net/rembg 的发丝与透明边界分割);
 2. 边缘去溢色消白边 (Edge Decontamination): 消除浅色底残留的浅白/杂色光晕;
 3. 轴对齐包围盒 (Bounding Box) 与基准线计算: 为 Cover IR frontStrokeEcho 及 clipRect 提供几何数据;
-4. 离线韧性: 模型文件缺失时自动降级为确定性测试遮罩，保证无网络单测 100% 通过。
+4. 可选模式下缺少模型时返回 skipped；旧调用保留确定性测试遮罩。
 """
 
 from __future__ import annotations
@@ -14,24 +14,26 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 from pathlib import Path
-from typing import Any, Tuple
+from typing import TYPE_CHECKING, Any, Tuple
 
-import cv2
-import numpy as np
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageFilter
 
-try:
-    import onnxruntime as ort
-    HAS_ONNX = True
-except ImportError:
-    HAS_ONNX = False
+if TYPE_CHECKING:
+    import numpy as np
+
+
+def skip_optional_local_models() -> bool:
+    return os.environ.get("SMCS_SKIP_OPTIONAL_LOCAL_MODELS", "").strip().casefold() in {
+        "1", "true", "yes", "on",
+    }
 
 
 def get_available_providers() -> list[str]:
     """根据硬件环境选择最优 ONNX Execution Provider。"""
-    if not HAS_ONNX:
+    try:
+        import onnxruntime as ort
+    except ImportError:
         return []
     available = ort.get_available_providers()
     preferred = []
@@ -46,6 +48,8 @@ def get_available_providers() -> list[str]:
 
 def preprocess_image(image: Image.Image, target_size: Tuple[int, int] = (1024, 1024)) -> Tuple[np.ndarray, Tuple[int, int]]:
     """将输入图片调整为 BiRefNet 规范输入尺寸并标准化。"""
+    import numpy as np
+
     orig_w, orig_h = image.size
     img_resized = image.resize(target_size, Image.Resampling.BILINEAR)
     img_np = np.array(img_resized).astype(np.float32) / 255.0
@@ -62,6 +66,8 @@ def preprocess_image(image: Image.Image, target_size: Tuple[int, int] = (1024, 1
 
 
 def sigmoid(x: np.ndarray) -> np.ndarray:
+    import numpy as np
+
     return 1.0 / (1.0 + np.exp(-np.clip(x, -50.0, 50.0)))
 
 
@@ -74,6 +80,9 @@ def _fb_blur_fusion_step(
     eps: float = 1e-5,
 ) -> tuple[np.ndarray, np.ndarray]:
     """单趟局部前后景均值解混算子 (Float32 防溢出)。"""
+    import cv2
+    import numpy as np
+
     a3 = alpha_f32[:, :, None]
     inv_a3 = 1.0 - a3
 
@@ -105,6 +114,9 @@ def decontaminate_edges(
        (如透明眼镜片透光、高光反光)，自动平滑衰减回原色彩，杜绝镜片变黑变实(墨镜化)；
     4. 全程 float32 运算，杜绝半精度下溢导致的黑色噪点。
     """
+    import cv2
+    import numpy as np
+
     rgb_u8 = np.array(rgb_img)
     alpha_u8 = np.array(alpha_mask)
 
@@ -145,6 +157,8 @@ def decontaminate_edges(
 
 def compute_subject_bbox(alpha_mask: Image.Image) -> dict[str, Any]:
     """计算前景主体的边界框与推荐的穿插基准线。"""
+    import numpy as np
+
     alpha_np = np.array(alpha_mask)
     h, w = alpha_np.shape
     binary = alpha_np > 30
@@ -193,21 +207,41 @@ def run_matting(
     image_path: str | Path,
     output_path: str | Path,
     model_path: str | Path | None = None,
-    decontaminate: bool = True
+    decontaminate: bool = True,
+    *,
+    optional_local_fallback: bool = False,
 ) -> dict[str, Any]:
     """运行完整抠图主流程。"""
     img_path = Path(image_path)
     if not img_path.exists():
         raise FileNotFoundError(f"Input image not found: {img_path}")
 
+    skip_models = skip_optional_local_models()
+    session = None
+    reason = "disabled_by_environment" if skip_models else "missing_weights"
+    if not skip_models and model_path and Path(model_path).is_file():
+        providers = get_available_providers()
+        if providers:
+            import onnxruntime as ort
+
+            session = ort.InferenceSession(str(model_path), providers=providers)
+        else:
+            reason = "missing_runtime"
+
+    if session is None and (skip_models or optional_local_fallback):
+        return {
+            "schema": "self-media.birefnet-matting-receipt.v1",
+            "status": "skipped",
+            "reason": reason,
+            "input_image": str(img_path.resolve()),
+            "output_image": None,
+        }
+
+    import numpy as np
+
     with Image.open(img_path) as _im:
         orig_img = _im.convert("RGB")
     w, h = orig_img.size
-
-    session = None
-    if HAS_ONNX and model_path and Path(model_path).exists():
-        providers = get_available_providers()
-        session = ort.InferenceSession(str(model_path), providers=providers)
 
     if session is not None:
         input_data, _ = preprocess_image(orig_img, (1024, 1024))
@@ -253,6 +287,7 @@ def main():
     parser.add_argument("--output", "-o", type=str, default="matting_output.png", help="输出透明通道 PNG 路径")
     parser.add_argument("--model", "-m", type=str, default=None, help="BiRefNet ONNX 模型路径")
     parser.add_argument("--no-decontaminate", action="store_true", help="禁用边缘消白边去底")
+    parser.add_argument("--optional-local-fallback", action="store_true", help="模型不可用时返回 skipped")
     parser.add_argument("--json", action="store_true", help="打印 JSON 结构化回执")
 
     args = parser.parse_args()
@@ -261,11 +296,14 @@ def main():
         args.input,
         args.output,
         model_path=args.model,
-        decontaminate=not args.no_decontaminate
+        decontaminate=not args.no_decontaminate,
+        optional_local_fallback=args.optional_local_fallback,
     )
 
     if args.json:
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
+    elif receipt.get("status") == "skipped":
+        print(f"跳过本地抠图: {receipt['reason']}")
     else:
         print(f"抠图完成: {receipt['output_image']} (引擎: {receipt['engine']})")
         print(f"主体包围盒: {receipt['metrics']['bbox']} (占比: {receipt['metrics']['area_ratio']*100:.1f}%)")
