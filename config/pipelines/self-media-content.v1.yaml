@@ -1,0 +1,27 @@
+version: 1
+stages:
+  - id: topic_and_facts
+    kind: host
+    action: prepare_facts
+    instruction: 通过现有自媒体入口确定选题角度和事实清单，保存可追溯的选题决策与待确认事实卡。
+    outputs: [topic-decision.json, facts-for-review.json]
+  - id: confirm_facts
+    kind: human
+    needs: [topic_and_facts]
+    instruction: 请创作者确认选题角度、事实、核心立场及公开范围。
+  - id: draft
+    kind: host
+    action: draft_content
+    needs: [confirm_facts]
+    instruction: 通过现有入口完成事实卡 locked_for_draft 门禁，再起草内容并保存门禁结果。
+    outputs: [fact-lock-receipt.json, draft.md]
+  - id: review
+    kind: host
+    action: review_content
+    needs: [draft]
+    instruction: 完成适用的事实与交付检查，保存审稿回执和定稿。
+    outputs: [review-receipt.json, final-draft.md]
+  - id: final_signoff
+    kind: human
+    needs: [review]
+    instruction: 请创作者审阅定稿并确认人工发布前的本地交付版本。

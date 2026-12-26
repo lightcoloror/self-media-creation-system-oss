@@ -1,0 +1,27 @@
+version: 1
+stages:
+  - id: brief_and_facts
+    kind: host
+    action: prepare_graphic_brief
+    instruction: 通过现有入口确定图文用途和事实清单，记录素材来源与授权范围。
+    outputs: [graphic-brief.json, facts-for-review.json]
+  - id: confirm_brief
+    kind: human
+    needs: [brief_and_facts]
+    instruction: 请创作者确认事实、角度和素材使用范围。
+  - id: visual_spec
+    kind: host
+    action: prepare_visual_spec
+    needs: [confirm_brief]
+    instruction: 执行现有事实锁和视觉路线检查，输出逐页文案、素材来源及视觉规格。
+    outputs: [fact-lock-receipt.json, visual-spec.json]
+  - id: render_and_check
+    kind: host
+    action: render_graphic_note
+    needs: [visual_spec]
+    instruction: 使用已选渲染器导出本地预览包，逐页复核文字、规格和打码结果。
+    outputs: [preview-package.zip, visual-checks.json]
+  - id: final_signoff
+    kind: human
+    needs: [render_and_check]
+    instruction: 请创作者查看全部预览页并确认本地交付版本。

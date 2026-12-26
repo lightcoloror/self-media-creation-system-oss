@@ -1,6 +1,8 @@
 # Self-media creation system: public workspace
 
 > 中文用户请直接阅读：[中文快速上手指南（QUICKSTART_ZH.md）](QUICKSTART_ZH.md)
+>
+> 新手可直接复制给 AI Agent：[小白万能提示词 v3（含 Plan A / Mode B）](docs/BEGINNER_AGENT_PROMPT_ZH.md)
 > [国内生图方案与公开封面交接](docs/cn-image-providers-quickstart.md)
 
 This is the existing self-media framework in a portable workspace layout. It
@@ -20,6 +22,8 @@ selected edition is not completion of the original full-project review.
 - `docs/content-creation-system/routing/`: the single 1.9.1 routing authority.
 - `skills/`: generic first-party craft/editor contracts, without personal corpora.
 - `tools/`: local metadata registry configuration and fixed public owner pins.
+- `scripts/pipeline_orchestrator.py` and `config/pipelines/`: opt-in local
+  stage gates for multi-step workflows, with human approvals and host receipts.
 
 The shared `scripts/validate-content-operations.py` and
 `docs/content-creation-system/operations-contract-set.v1.json` retain the existing

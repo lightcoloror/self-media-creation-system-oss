@@ -2,6 +2,8 @@
 
 本指南帮助你从空白目录冷启动部署并验证由 11 个公开仓库组成的离线自媒体创作工作流。主控工作区为 `self-media-creation-system-oss`；其余仓库通过 `requirements-owners.txt` 固定提交安装，或按 `tools/public_toolchain.lock.json` 检出到对应子目录。
 
+**首次使用可直接复制 [小白万能提示词 v3](docs/BEGINNER_AGENT_PROMPT_ZH.md)**，让 Agent 先检查电脑和 C 盘，再按任务选择零本地大模型路线。多阶段项目的 Plan A / Mode B 启动、人工确认与宿主回执命令也在同一页。
+
 ## 通用宿主 AI Agent 3 步零本地大模型上手卡
 
 1. 在 WorkBuddy、Cursor、Claude Code 或 Codex 中打开本仓库。使用 Python 3.11+ 执行 `python -m venv .venv` 并激活虚拟环境。需要视频 Owner 时按其要求使用 Python 3.12+。
