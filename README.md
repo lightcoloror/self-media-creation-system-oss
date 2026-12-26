@@ -2,7 +2,7 @@
 
 > 中文用户请直接阅读：[中文快速上手指南（QUICKSTART_ZH.md）](QUICKSTART_ZH.md)
 >
-> 新手可直接复制给 AI Agent：[小白万能提示词 v3（含 Plan A / Mode B）](docs/BEGINNER_AGENT_PROMPT_ZH.md)
+> 新手可直接复制给 AI Agent：[小白万能提示词 v4（含 Plan A / Mode B）](docs/BEGINNER_AGENT_PROMPT_ZH.md)
 > [国内生图方案与公开封面交接](docs/cn-image-providers-quickstart.md)
 
 This is the existing self-media framework in a portable workspace layout. It
