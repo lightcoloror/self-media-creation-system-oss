@@ -286,3 +286,9 @@ Works standalone with host-agent presets and env vars, or optionally with
 Web console and single-key OS keyring reuse. Sensitive inputs default to local
 and accept explicit `allow_cloud_override=True` opt-in (`strict_local=True`
 always forces local).
+
+## About the Author
+
+I’m [Bingcan (Lucas) Huang](https://tuyujia.com.cn/acan/), an insurance broker with a background in Chinese medicine who builds software with AI in his spare time.
+
+You can also browse [my other tools](https://tuyujia.com.cn/acan/tools.html) or read [how I got here](https://tuyujia.com.cn/acan/cv/index.html).
